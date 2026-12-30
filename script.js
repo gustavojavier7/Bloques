@@ -3,13 +3,16 @@ document.addEventListener('DOMContentLoaded', () => {
     let board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
 
     const neonColors = {
-        yellow: '#ffd600',
-        blue: '#304ffe',
-        red: '#d50000',
-        green: '#00e676',
-        purple: '#aa00ff',
-        previewValid: 'rgba(48, 79, 254, 0.3)',
-        previewInvalid: 'rgba(213, 0, 0, 0.3)'
+        yellow: '#f6c453',
+        blue: '#58a6fa',
+        red: '#f27676',
+        green: '#58d6a5',
+        purple: '#b69af5',
+        orange: '#f7a65d',
+        teal: '#42c9cf',
+        pink: '#ec87bb',
+        previewValid: 'rgba(88, 214, 165, 0.35)',
+        previewInvalid: 'rgba(242, 118, 118, 0.35)'
     };
 
     // 1. Estado Global para la selección
@@ -40,7 +43,29 @@ document.addEventListener('DOMContentLoaded', () => {
         // DIFÍCILES
         { shape: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], color: neonColors.red }, // 3x3
         { shape: [[1, 1, 0], [0, 1, 1]], color: neonColors.red }, // Z
-        { shape: [[0, 1, 1], [1, 1, 0]], color: neonColors.red } // S
+        { shape: [[0, 1, 1], [1, 1, 0]], color: neonColors.red }, // S
+        // 21 orientaciones adicionales (catálogo de 38 piezas)
+        { shape: [[1,1,1,1,1]], color: neonColors.orange }, // Barra de cinco
+        { shape: [[1],[1],[1],[1],[1]], color: neonColors.orange }, // Barra de cinco vertical
+        { shape: [[1,1,1],[1,1,1]], color: neonColors.teal }, // Rectángulo 3x2
+        { shape: [[1,1],[1,1],[1,1]], color: neonColors.teal }, // Rectángulo 2x3
+        { shape: [[1,0,0],[1,0,0],[1,1,1]], color: neonColors.orange }, // Esquina grande 1
+        { shape: [[1,1,1],[1,0,0],[1,0,0]], color: neonColors.orange }, // Esquina grande 2
+        { shape: [[1,1,1],[0,0,1],[0,0,1]], color: neonColors.orange }, // Esquina grande 3
+        { shape: [[0,0,1],[0,0,1],[1,1,1]], color: neonColors.orange }, // Esquina grande 4
+        { shape: [[1,0],[1,0],[1,1]], color: neonColors.blue }, // L 1
+        { shape: [[1,1,1],[1,0,0]], color: neonColors.blue }, // L 2
+        { shape: [[1,1],[0,1],[0,1]], color: neonColors.blue }, // L 3
+        { shape: [[0,0,1],[1,1,1]], color: neonColors.blue }, // L 4
+        { shape: [[0,1],[0,1],[1,1]], color: neonColors.pink }, // J 1
+        { shape: [[1,1,1],[0,0,1]], color: neonColors.pink }, // J 2
+        { shape: [[1,1],[1,0],[1,0]], color: neonColors.pink }, // J 3
+        { shape: [[1,0,0],[1,1,1]], color: neonColors.pink }, // J 4
+        { shape: [[1,0],[1,1],[1,0]], color: neonColors.purple }, // T vertical derecha
+        { shape: [[0,1],[1,1],[0,1]], color: neonColors.purple }, // T vertical izquierda
+        { shape: [[1,0],[1,1],[0,1]], color: neonColors.red }, // S vertical
+        { shape: [[0,1],[1,1],[1,0]], color: neonColors.red }, // Z vertical
+        { shape: [[0,1,0],[1,1,1],[0,1,0]], color: neonColors.green }, // Cruz
     ];
 
     const gameBoard = document.getElementById('gameBoard');
@@ -76,6 +101,8 @@ document.addEventListener('DOMContentLoaded', () => {
     invariant(generateButton, 'No se encontró el botón de generación (#generate).');
     invariant(messageDiv, 'No se encontró el contenedor de mensajes (#message).');
     validatePieces(pieces);
+    invariant(pieces.length === 38, 'El catálogo debe contener 38 piezas.');
+    invariant(new Set(pieces.map(piece => JSON.stringify(piece.shape))).size === 38, 'El catálogo contiene piezas duplicadas.');
 
     function initializeBoard() {
         gameBoard.innerHTML = '';
@@ -118,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showGameOver() {
         isGameOver = true;
-        messageDiv.textContent = 'GAME OVER - Pulsa "Generar" para reiniciar';
+        messageDiv.textContent = 'GAME OVER - Pulsa "Reiniciar partida"';
         messageDiv.style.color = neonColors.red;
         gameBoard.style.opacity = '0.5';
     }
@@ -310,15 +337,16 @@ document.addEventListener('DOMContentLoaded', () => {
             pieceDiv.style.transform = index === selectedPieceIndex ? 'scale(1.05)' : '';
 
             pieceDiv.style.display = 'grid';
-            pieceDiv.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, 16px)`;
-            pieceDiv.style.gap = '2px';
+            pieceDiv.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, var(--piece-cell))`;
+            pieceDiv.style.gap = 'var(--piece-gap)';
 
             piece.shape.forEach(row => {
                 row.forEach(cell => {
                     const cellDiv = document.createElement('div');
-                    cellDiv.style.width = '16px';
-                    cellDiv.style.height = '16px';
+                    cellDiv.style.width = 'var(--piece-cell)';
+                    cellDiv.style.height = 'var(--piece-cell)';
                     cellDiv.style.backgroundColor = cell === 1 ? piece.color : 'transparent';
+                    if (cell === 1) cellDiv.classList.add('piece-block');
                     pieceDiv.appendChild(cellDiv);
                 });
             });
