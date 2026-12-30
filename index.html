@@ -3,18 +3,41 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bloques - V1.72</title>
+    <title>Bloques - V1.73</title>
     <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <h1>Bloques V1.72</h1>
-        <div id="gameBoard" class="game-board"></div>
-        <div id="pieces" class="pieces"></div>
-        <button id="generate" class="button">Reiniciar partida</button>
-        <div id="message" class="message"></div>
-    </div>
+    <main class="container">
+        <h1>Bloques V1.73</h1>
+        <div class="game-layout">
+            <section class="play-area" aria-label="Juego">
+                <div id="gameBoard" class="game-board"></div>
+                <div id="pieces" class="pieces"></div>
+                <button id="generate" class="button">Reiniciar partida</button>
+                <div id="message" class="message"></div>
+            </section>
+            <aside class="metrics-panel" aria-label="Métricas ATG">
+                <h2>Métricas ATG</h2>
+                <section class="metric metric-mobility" aria-labelledby="mobilityTitle">
+                    <h3 id="mobilityTitle">M01 · Movilidad</h3>
+                    <div class="metric-line"><strong id="mobilityValue">—</strong><span id="mobilityDelta" class="metric-delta">—</span></div>
+                    <meter id="mobilityBar" min="0" max="100" value="0" aria-label="Movilidad geométrica"></meter>
+                    <p id="mobilityCount" class="metric-detail"></p>
+                </section>
+                <section class="metric metric-regions" aria-labelledby="regionTitle">
+                    <h3 id="regionTitle">M02 · Conectividad</h3>
+                    <div class="metric-line"><strong id="regionValue">—</strong><span id="regionDelta" class="metric-delta">—</span></div>
+                    <meter id="regionBar" min="0" max="100" value="0" aria-label="Conectividad regional"></meter>
+                    <dl class="region-details">
+                        <div><dt>Casillas libres</dt><dd id="freeCount">—</dd></div>
+                        <div><dt>Regiones libres</dt><dd id="regionCount">—</dd></div>
+                    </dl>
+                    <ul id="regionAreas" class="region-areas" aria-label="Área y puntos individuales por región"></ul>
+                </section>
+            </aside>
+        </div>
+    </main>
     <script src="script.js"></script>
 </body>
 </html>

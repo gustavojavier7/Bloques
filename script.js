@@ -104,6 +104,108 @@ document.addEventListener('DOMContentLoaded', () => {
     invariant(pieces.length === 38, 'El catálogo debe contener 38 piezas.');
     invariant(new Set(pieces.map(piece => JSON.stringify(piece.shape))).size === 38, 'El catálogo contiene piezas duplicadas.');
 
+    // --- DESCRIPTORES ATG (M01 / M02): tablero estabilizado ---
+    const metricIds = ['mobilityValue', 'mobilityBar', 'mobilityCount', 'mobilityDelta',
+        'regionValue', 'regionBar', 'regionDelta', 'freeCount', 'regionCount', 'regionAreas'];
+    const metricUI = Object.fromEntries(metricIds.map(id => [id, document.getElementById(id)]));
+    let previousMetrics = null;
+    let isTransitioning = false;
+
+    // Anclajes posibles en un tablero vacío, derivados del catálogo vigente.
+    const maxMobility = pieces.reduce((sum, piece) =>
+        sum + (boardSize - piece.shape.length + 1) * (boardSize - piece.shape[0].length + 1), 0);
+
+    function calculateMetrics(boardState) {
+        let placements = 0;
+        for (const piece of pieces) {
+            for (let r = 0; r <= boardSize - piece.shape.length; r++) {
+                for (let c = 0; c <= boardSize - piece.shape[0].length; c++) {
+                    if (canPlaceOnBoard(boardState, piece, r, c)) placements++;
+                }
+            }
+        }
+
+        // Componentes conexas de casillas libres: exclusivamente 4 vecinos.
+        const seen = Array.from({length: boardSize}, () => Array(boardSize).fill(false));
+        const areas = [];
+        const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let r = 0; r < boardSize; r++) {
+            for (let c = 0; c < boardSize; c++) {
+                if (seen[r][c] || boardState[r][c] !== null) continue;
+                const stack = [[r, c]];
+                seen[r][c] = true;
+                let area = 0;
+                while (stack.length) {
+                    const [y, x] = stack.pop();
+                    area++;
+                    for (const [dy, dx] of neighbors) {
+                        const ny = y + dy, nx = x + dx;
+                        if (ny < 0 || nx < 0 || ny >= boardSize || nx >= boardSize ||
+                            seen[ny][nx] || boardState[ny][nx] !== null) continue;
+                        seen[ny][nx] = true;
+                        stack.push([ny, nx]);
+                    }
+                }
+                areas.push(area);
+            }
+        }
+        areas.sort((a, b) => b - a);
+        const free = areas.reduce((sum, area) => sum + area, 0);
+        const regions = areas.length;
+        const mobility = 100 * placements / maxMobility;
+        const connectivity = regions ? 100 * free / (boardSize ** 2 * regions) : 0;
+        return {placements, mobility, connectivity, free, regions, areas};
+    }
+
+    const metricFormat = new Intl.NumberFormat('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const metricInt = new Intl.NumberFormat('es-AR');
+    function showDelta(element, delta) {
+        if (delta === null) {
+            element.textContent = '—';
+            element.dataset.direction = 'flat';
+            return;
+        }
+        const rounded = Math.round(delta * 100) / 100;
+        element.textContent = (rounded > 0 ? '+' : '') + metricFormat.format(rounded || 0) + ' pp';
+        element.dataset.direction = rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat';
+    }
+
+    function updateMetrics(reset = false) {
+        const m = calculateMetrics(board);
+        const prev = reset ? null : previousMetrics;
+        metricUI.mobilityValue.textContent = metricFormat.format(m.mobility) + ' %';
+        metricUI.mobilityBar.value = m.mobility;
+        metricUI.mobilityCount.textContent = metricInt.format(m.placements) + ' / ' + metricInt.format(maxMobility) + ' colocaciones';
+        showDelta(metricUI.mobilityDelta, prev ? m.mobility - prev.mobility : null);
+        metricUI.regionValue.textContent = metricFormat.format(m.connectivity) + ' %';
+        metricUI.regionBar.value = m.connectivity;
+        showDelta(metricUI.regionDelta, prev ? m.connectivity - prev.connectivity : null);
+        metricUI.freeCount.textContent = m.free + ' / ' + boardSize ** 2;
+        metricUI.regionCount.textContent = m.regions;
+        // Agrupar regiones de igual área, mostrando su puntaje individual.
+        metricUI.regionAreas.replaceChildren();
+        const groups = new Map();
+        for (const area of m.areas) groups.set(area, (groups.get(area) || 0) + 1);
+        for (const [area, count] of groups) {
+            const item = document.createElement('li');
+            const points = 100 * area / (boardSize ** 2 * m.regions);
+            item.textContent = count + ' × ' + area + (area === 1 ? ' casilla' : ' casillas') +
+                ' · ' + metricFormat.format(points) + ' pts c/u';
+            metricUI.regionAreas.appendChild(item);
+        }
+        if (!m.regions) {
+            const item = document.createElement('li');
+            item.textContent = 'Sin regiones libres';
+            metricUI.regionAreas.appendChild(item);
+        }
+        previousMetrics = m;
+    }
+
+    function setTransitioning(active) {
+        isTransitioning = active;
+        generateButton.disabled = active;
+    }
+
     function initializeBoard() {
         gameBoard.innerHTML = '';
         for (let i = 0; i < boardSize; i++) {
@@ -152,7 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- NUEVA LÓGICA DE PREVIEW (Visual) ---
     function handleMouseEnter(row, col) {
-        if (isGameOver) return;
+        if (isGameOver || isTransitioning) return;
         if (selectedPieceIndex === null) return;
 
         const piece = currentPieces[selectedPieceIndex];
@@ -200,36 +302,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- TU LÓGICA DE COLOCACIÓN ---
     async function handleCellClick(row, col) {
-        if (isGameOver) return;
+        if (isGameOver || isTransitioning) return;
         if (selectedPieceIndex === null) return;
 
         const piece = currentPieces[selectedPieceIndex];
         if (!piece) return;
 
         if (canPlacePiece(piece, row, col)) {
-            placePieceAt(piece, row, col);
+            setTransitioning(true);
+            try {
+                placePieceAt(piece, row, col);
 
-            // Marcar pieza como jugada y resetear selección
-            currentPieces[selectedPieceIndex].played = true;
-            selectedPieceIndex = null;
+                // Marcar pieza como jugada y resetear selección
+                currentPieces[selectedPieceIndex].played = true;
+                selectedPieceIndex = null;
 
-            // Lógica de juego
-            displayPieces();
-            await checkAndClearLines();
+                // Lógica de juego
+                displayPieces();
+                await checkAndClearLines();
+                updateMetrics();
 
-            const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
+                const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
 
-            if (allPlayed) {
-                setTimeout(() => {
+                if (allPlayed) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
                     generatePieces();
                     if (checkGameOver()) {
                         showGameOver();
                     }
-                }, 100);
-            } else {
-                if (checkGameOver()) {
-                    showGameOver();
+                } else {
+                    if (checkGameOver()) {
+                        showGameOver();
+                    }
                 }
+            } finally {
+                setTransitioning(false);
             }
         } else {
             messageDiv.textContent = 'No cabe ahí';
@@ -354,7 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Evento CLICK en la PIEZA (Selección)
             pieceDiv.addEventListener('click', event => {
                 event.stopPropagation();
-                if (piece.played) return;
+                if (piece.played || isTransitioning || isGameOver) return;
                 selectedPieceIndex = selectedPieceIndex === index ? null : index;
                 displayPieces();
             });
@@ -428,10 +535,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Inicialización
     initializeBoard();
+    updateMetrics(true);
     generatePieces();
 
     // Reset botón
     generateButton.addEventListener('click', () => {
+        if (isTransitioning) return;
         board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
         selectedPieceIndex = null;
         currentPieces = [];
@@ -440,6 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
         messageDiv.style.color = neonColors.red;
         gameBoard.style.opacity = '1';
         initializeBoard();
+        updateMetrics(true);
         generatePieces();
     });
 
