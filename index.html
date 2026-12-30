@@ -3,13 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bloques - V1.73</title>
+    <title>Bloques - V1.75</title>
     <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <main class="container">
-        <h1>Bloques V1.73</h1>
+        <header class="game-header">
+            <h1>Bloques V1.75</h1>
+            <div class="score-total">
+                <span>Puntaje</span>
+                <strong id="scoreTotal" aria-live="polite">0,00</strong>
+            </div>
+        </header>
         <div class="game-layout">
             <section class="play-area" aria-label="Juego">
                 <div id="gameBoard" class="game-board"></div>
@@ -19,6 +25,14 @@
             </section>
             <aside class="metrics-panel" aria-label="Métricas ATG">
                 <h2>Métricas ATG</h2>
+                <section class="score-breakdown" aria-labelledby="lastScoreTitle">
+                    <div class="score-last"><h3 id="lastScoreTitle">Última jugada</h3><strong id="scoreLast">—</strong></div>
+                    <dl class="score-details">
+                        <div><dt>Colocación</dt><dd id="scorePlacement">—</dd></div>
+                        <div><dt>Bonificación ATG</dt><dd id="scoreBonus">—</dd></div>
+                        <div><dt>Filas / columnas</dt><dd id="scoreLines">—</dd></div>
+                    </dl>
+                </section>
                 <section class="metric metric-mobility" aria-labelledby="mobilityTitle">
                     <h3 id="mobilityTitle">M01 · Movilidad</h3>
                     <div class="metric-line"><strong id="mobilityValue">—</strong><span id="mobilityDelta" class="metric-delta">—</span></div>

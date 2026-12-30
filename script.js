@@ -109,6 +109,9 @@ document.addEventListener('DOMContentLoaded', () => {
         'regionValue', 'regionBar', 'regionDelta', 'freeCount', 'regionCount', 'regionAreas'];
     const metricUI = Object.fromEntries(metricIds.map(id => [id, document.getElementById(id)]));
     let previousMetrics = null;
+    let scoreCents = 0;
+    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines']
+        .map(id => [id, document.getElementById(id)]));
     let isTransitioning = false;
 
     // Anclajes posibles en un tablero vacío, derivados del catálogo vigente.
@@ -170,6 +173,41 @@ document.addEventListener('DOMContentLoaded', () => {
         element.dataset.direction = rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat';
     }
 
+    // --- PUNTAJE ATG V1.75 ---
+    // Las métricas se almacenan en porcentaje; convertir a fracciones 0..1.
+    // Pesos iguales: 100 * L * (0.5 * M * deltaM + 0.5 * C * deltaC).
+    function scoreMove(before, after, cleared) {
+        const lines = cleared.rows + cleared.cols;
+        const m = after.mobility / 100;
+        const c = after.connectivity / 100;
+        const dm = (after.mobility - before.mobility) / 100;
+        const dc = (after.connectivity - before.connectivity) / 100;
+        const rawBonus = 50 * lines * (m * dm + c * dc);
+        // Centésimas enteras: el total coincide con la suma de los puntos mostrados.
+        const bonusCents = Math.round(100 * Math.max(0, rawBonus));
+        return {placementCents: 100, bonusCents, totalCents: 100 + bonusCents,
+            rows: cleared.rows, cols: cleared.cols, rawBonus};
+    }
+
+    function renderScore(move = null) {
+        scoreUI.scoreTotal.textContent = metricFormat.format(scoreCents / 100);
+        scoreUI.scoreLast.textContent = move ? '+' + metricFormat.format(move.totalCents / 100) : '—';
+        scoreUI.scorePlacement.textContent = move ? '+' + metricFormat.format(move.placementCents / 100) : '—';
+        scoreUI.scoreBonus.textContent = move ? '+' + metricFormat.format(move.bonusCents / 100) : '—';
+        scoreUI.scoreLines.textContent = move ? move.rows + ' F / ' + move.cols + ' C' : '—';
+    }
+
+    function applyScore(before, after, cleared) {
+        const move = scoreMove(before, after, cleared);
+        scoreCents += move.totalCents;
+        renderScore(move);
+    }
+
+    function resetScore() {
+        scoreCents = 0;
+        renderScore();
+    }
+
     function updateMetrics(reset = false) {
         const m = calculateMetrics(board);
         const prev = reset ? null : previousMetrics;
@@ -199,6 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
             metricUI.regionAreas.appendChild(item);
         }
         previousMetrics = m;
+        return m;
     }
 
     function setTransitioning(active) {
@@ -311,6 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (canPlacePiece(piece, row, col)) {
             setTransitioning(true);
             try {
+                const before = previousMetrics;
                 placePieceAt(piece, row, col);
 
                 // Marcar pieza como jugada y resetear selección
@@ -319,8 +359,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Lógica de juego
                 displayPieces();
-                await checkAndClearLines();
-                updateMetrics();
+                const cleared = await checkAndClearLines();
+                const after = updateMetrics();
+                applyScore(before, after, cleared);
 
                 const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
 
@@ -388,7 +429,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Si no hay nada que limpiar, salimos
             if (rowsToClear.length === 0 && colsToClear.length === 0) {
-                resolve();
+                resolve({rows: 0, cols: 0});
                 return;
             }
 
@@ -426,7 +467,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 // Aquí podrías añadir sonido: playSound('clear');
-                resolve();
+                resolve({rows: rowsToClear.length, cols: colsToClear.length});
             }, 400); // 400ms coincide con 0.4s del CSS
         });
     }
@@ -536,6 +577,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Inicialización
     initializeBoard();
     updateMetrics(true);
+    resetScore();
     generatePieces();
 
     // Reset botón
@@ -550,6 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
         gameBoard.style.opacity = '1';
         initializeBoard();
         updateMetrics(true);
+        resetScore();
         generatePieces();
     });
 
