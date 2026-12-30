@@ -242,3 +242,17 @@ h1 {
 .score-details div { display: flex; justify-content: space-between; gap: 8px; }
 .score-details dt { color: var(--muted); }
 .score-details dd { margin: 0; text-align: right; white-space: nowrap; }
+
+/* Acciones auxiliares */
+.game-actions {
+    width: min(100%, 560px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+}
+.game-actions .button { width: 100%; padding-inline: 6px; }
+.solver-button { background: #355f4e; border-color: #58a887; }
+.solver-button:hover { background: #40755f; }
+.solver-button span { color: #b5ead2; font-size: .83rem; white-space: nowrap; }
+.solver-status { margin: 0; font-size: .8rem; color: var(--muted); max-width: 560px; }
+.solver-status:empty { display: none; }

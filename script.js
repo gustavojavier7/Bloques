@@ -71,6 +71,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const gameBoard = document.getElementById('gameBoard');
     const piecesDiv = document.getElementById('pieces');
     const generateButton = document.getElementById('generate');
+    const solverButton = document.getElementById('solver');
+    const solverStatus = document.getElementById('solverStatus');
     const messageDiv = document.getElementById('message');
 
     function invariant(condition, message) {
@@ -110,9 +112,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const metricUI = Object.fromEntries(metricIds.map(id => [id, document.getElementById(id)]));
     let previousMetrics = null;
     let scoreCents = 0;
-    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines']
+    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines', 'solverCost']
         .map(id => [id, document.getElementById(id)]));
     let isTransitioning = false;
+    let isSolving = false;
+    const SOLVER_STEP_MS = 2000;
 
     // Anclajes posibles en un tablero vacío, derivados del catálogo vigente.
     const maxMobility = pieces.reduce((sum, piece) =>
@@ -205,6 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function resetScore() {
         scoreCents = 0;
+        scoreUI.solverCost.textContent = '—';
         renderScore();
     }
 
@@ -240,9 +245,92 @@ document.addEventListener('DOMContentLoaded', () => {
         return m;
     }
 
+    function updateActionButtons() {
+        generateButton.disabled = isTransitioning || isSolving;
+        solverButton.disabled = isTransitioning || isSolving || isGameOver ||
+            !currentPieces.some(piece => !piece.played);
+    }
+
     function setTransitioning(active) {
         isTransitioning = active;
-        generateButton.disabled = active;
+        updateActionButtons();
+    }
+
+    // Busca una trayectoria completa, usando los operadores puros del oráculo G2.
+    // Los índices distinguen piezas repetidas dentro de la bandeja.
+    function findSolverPlan(initialBoard, pieceSet) {
+        const pending = pieceSet.map((piece, index) => ({piece, index}))
+            .filter(entry => !entry.piece.played);
+        function search(state, remaining) {
+            if (!remaining.length) return [];
+            for (let k = 0; k < remaining.length; k++) {
+                const {piece, index} = remaining[k];
+                const rest = remaining.filter((_, i) => i !== k);
+                for (let row = 0; row <= boardSize - piece.shape.length; row++) {
+                    for (let col = 0; col <= boardSize - piece.shape[0].length; col++) {
+                        if (!canPlaceOnBoard(state, piece, row, col)) continue;
+                        const next = placeAndClearOnBoard(state, piece, row, col);
+                        const tail = search(next, rest);
+                        if (tail !== null) return [{index, row, col}, ...tail];
+                    }
+                }
+            }
+            return null;
+        }
+        return search(initialBoard, pending);
+    }
+
+    function chargeSolver() {
+        const before = scoreCents;
+        // Redondear el saldo hacia arriba: un saldo positivo nunca llega a cero.
+        scoreCents = Math.ceil(scoreCents / 2);
+        const charge = before - scoreCents;
+        scoreUI.solverCost.textContent = charge ? '−' + metricFormat.format(charge / 100) : metricFormat.format(0);
+        renderScore();
+        return charge;
+    }
+
+    async function runSolver() {
+        if (isGameOver || isTransitioning || isSolving) return;
+        const plan = findSolverPlan(board, currentPieces);
+        if (!plan || !plan.length) {
+            solverStatus.textContent = plan ? 'No quedan piezas pendientes.' :
+                'No hay solución completa para las piezas pendientes. Sin descuento.';
+            return;
+        }
+
+        isSolving = true;
+        updateActionButtons();
+        const charge = chargeSolver();
+        let placed = 0;
+        try {
+            for (const {index, row, col} of plan) {
+                selectedPieceIndex = index;
+                displayPieces();
+                drawGhost(currentPieces[index], row, col, true);
+                solverStatus.textContent = 'Solver: pieza ' + (placed + 1) + ' de ' + plan.length;
+                await new Promise(resolve => setTimeout(resolve, SOLVER_STEP_MS));
+                if (!await handleCellClick(row, col, true)) throw new Error('Trayectoria inválida');
+                placed++;
+            }
+            solverStatus.textContent = 'Solver completado: ' + placed + ' piezas · costo ' +
+                metricFormat.format(charge / 100) + ' pts.';
+        } catch (error) {
+            console.error('Solver:', error);
+            // Una falla antes de colocar la primera pieza no tiene costo.
+            if (!placed) {
+                scoreCents += charge;
+                scoreUI.solverCost.textContent = '—';
+                renderScore();
+            }
+            solverStatus.textContent = placed ? 'Solver interrumpido.' : 'Solver interrumpido. Sin descuento.';
+        } finally {
+            selectedPieceIndex = null;
+            isSolving = false;
+            refreshBoardView();
+            displayPieces();
+            updateActionButtons();
+        }
     }
 
     function initializeBoard() {
@@ -289,11 +377,12 @@ document.addEventListener('DOMContentLoaded', () => {
         messageDiv.textContent = 'GAME OVER - Pulsa "Reiniciar partida"';
         messageDiv.style.color = neonColors.red;
         gameBoard.style.opacity = '0.5';
+        updateActionButtons();
     }
 
     // --- NUEVA LÓGICA DE PREVIEW (Visual) ---
     function handleMouseEnter(row, col) {
-        if (isGameOver || isTransitioning) return;
+        if (isGameOver || isTransitioning || isSolving) return;
         if (selectedPieceIndex === null) return;
 
         const piece = currentPieces[selectedPieceIndex];
@@ -305,6 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function handleMouseLeave() {
+        if (isSolving) return;
         // Limpiar el fantasma (restaurar colores originales)
         refreshBoardView();
     }
@@ -340,12 +430,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- TU LÓGICA DE COLOCACIÓN ---
-    async function handleCellClick(row, col) {
-        if (isGameOver || isTransitioning) return;
+    async function handleCellClick(row, col, assisted = false) {
+        if (isGameOver || isTransitioning || (isSolving && !assisted)) return false;
         if (selectedPieceIndex === null) return;
 
         const piece = currentPieces[selectedPieceIndex];
-        if (!piece) return;
+        if (!piece || piece.played) return false;
 
         if (canPlacePiece(piece, row, col)) {
             setTransitioning(true);
@@ -361,7 +451,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 displayPieces();
                 const cleared = await checkAndClearLines();
                 const after = updateMetrics();
-                applyScore(before, after, cleared);
+                if (assisted) {
+                    renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
+                } else {
+                    solverStatus.textContent = '';
+                    applyScore(before, after, cleared);
+                }
 
                 const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
 
@@ -379,6 +474,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 setTransitioning(false);
             }
+            return true;
         } else {
             messageDiv.textContent = 'No cabe ahí';
             messageDiv.style.color = neonColors.red;
@@ -502,7 +598,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Evento CLICK en la PIEZA (Selección)
             pieceDiv.addEventListener('click', event => {
                 event.stopPropagation();
-                if (piece.played || isTransitioning || isGameOver) return;
+                if (piece.played || isTransitioning || isSolving || isGameOver) return;
                 selectedPieceIndex = selectedPieceIndex === index ? null : index;
                 displayPieces();
             });
@@ -579,10 +675,13 @@ document.addEventListener('DOMContentLoaded', () => {
     updateMetrics(true);
     resetScore();
     generatePieces();
+    updateActionButtons();
+    solverButton.addEventListener('click', runSolver);
 
     // Reset botón
     generateButton.addEventListener('click', () => {
-        if (isTransitioning) return;
+        if (isTransitioning || isSolving) return;
+        solverStatus.textContent = '';
         board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
         selectedPieceIndex = null;
         currentPieces = [];
@@ -594,10 +693,12 @@ document.addEventListener('DOMContentLoaded', () => {
         updateMetrics(true);
         resetScore();
         generatePieces();
+        updateActionButtons();
     });
 
     // Click fuera para deseleccionar
     document.addEventListener('click', event => {
+        if (isSolving || isTransitioning) return;
         if (!event.target.closest('.piece') && !event.target.closest('.cell')) {
             selectedPieceIndex = null;
             displayPieces();
