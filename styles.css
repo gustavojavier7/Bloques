@@ -309,3 +309,7 @@ h1 {
         max-height: none;
     }
 }
+
+#riskPanel dd { color: #f6c453; font-size: 1rem; font-weight: bold; }
+#riskStatus { margin: 8px 0 5px; font-size: .9rem; }
+#riskPanel[data-lost="true"] :is(dd, #riskStatus) { color: var(--invalid); }

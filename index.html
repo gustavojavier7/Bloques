@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bloques - V1.80</title>
+    <title>Bloques - V1.81</title>
     <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=1.78">
+    <link rel="stylesheet" href="styles.css?v=1.81">
 </head>
 <body>
     <main class="container">
         <header class="game-header">
-            <h1>Bloques V1.80</h1>
+            <h1>Bloques V1.81</h1>
             <div class="score-total">
                 <span>Puntaje</span>
                 <strong id="scoreTotal" aria-live="polite">0,00</strong>
@@ -29,6 +29,15 @@
             </section>
             <aside class="metrics-panel" aria-label="Métricas ATG">
                 <h2>Métricas ATG</h2>
+                <section id="riskPanel" class="score-breakdown" aria-labelledby="riskTitle" hidden>
+                    <div class="score-last"><h3 id="riskTitle">Riesgo de la terna</h3><span class="metric-detail">0–100</span></div>
+                    <dl class="region-details">
+                        <div><dt>M01* · Movilidad</dt><dd id="riskMobility">—</dd></div>
+                        <div><dt>M02* · Conectividad</dt><dd id="riskConnectivity">—</dd></div>
+                    </dl>
+                    <p id="riskStatus" role="status"></p>
+                    <p class="metric-detail">100 indica derrota inevitable. La escala mide la escasez de opciones.</p>
+                </section>
                 <section class="score-breakdown" aria-labelledby="lastScoreTitle">
                     <div class="score-last"><h3 id="lastScoreTitle">Última jugada</h3><strong id="scoreLast">—</strong></div>
                     <dl class="score-details">
@@ -61,6 +70,6 @@
             </section>
         </div>
     </main>
-    <script src="script.js?v=1.80"></script>
+    <script src="script.js?v=1.81"></script>
 </body>
 </html>
