@@ -367,7 +367,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const ZEN_PREVIEW_MS = 100;
+    const ZEN_HALF_PERIOD_MS = 150; // 300 ms por ciclo (3⅓ Hz).
+    const ZEN_BLINKS = 3;
     const ZEN_PAUSE_MS = 330;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -376,19 +377,15 @@ document.addEventListener('DOMContentLoaded', () => {
         displayPieces();
         const piece = currentPieces[index];
         if (!piece || piece.played || !canPlacePiece(piece, row, col)) throw new Error('Plan ZEN inválido');
-        // Recorrer anclajes legales en zigzag y terminar en el elegido por el motor.
-        for (let r = 0; r <= boardSize - piece.shape.length; r++) {
-            for (let x = 0; x < boardSize; x++) {
-                const c = r % 2 ? boardSize - 1 - x : x;
-                if ((r === row && c === col) || !canPlacePiece(piece, r, c)) continue;
-                if (zen.stopped) return;
-                drawGhost(piece, r, c, true);
-                await wait(ZEN_PREVIEW_MS);
-            }
-        }
-        if (zen.stopped) return;
         drawGhost(piece, row, col, true);
-        await wait(ZEN_PREVIEW_MS);
+        try {
+            for (let phase = 0; phase < 2 * ZEN_BLINKS && !zen.stopped; phase++) {
+                gameBoard.classList.toggle('zen-green', phase % 2 === 1);
+                await wait(ZEN_HALF_PERIOD_MS);
+            }
+        } finally {
+            gameBoard.classList.remove('zen-green');
+        }
     }
 
     async function toggleZen() {
