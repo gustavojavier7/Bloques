@@ -256,3 +256,33 @@ h1 {
 .solver-button span { color: #b5ead2; font-size: .83rem; white-space: nowrap; }
 .solver-status { margin: 0; font-size: .8rem; color: var(--muted); max-width: 560px; }
 .solver-status:empty { display: none; }
+
+/* Consola ATG: ancho independiente del tablero, altura acotada. */
+.solver-log-panel {
+    width: 100%;
+    min-width: 0;
+    margin-top: 16px;
+    padding: 12px;
+    text-align: left;
+    background: var(--container-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+.solver-log-panel h2 { margin: 0 0 8px; font-size: .95rem; }
+.solver-logs {
+    background: var(--game-bg);
+    color: #b5ead2;
+    border-radius: 8px;
+    padding: 10px;
+    min-height: 96px;
+    max-height: 240px;
+    overflow: auto;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: .76rem;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.solver-log-line[data-level="WARN"] { color: #f6c453; }
+.solver-log-line[data-level="ERROR"] { color: #f27676; }
+.solver-logs:focus-visible { outline: 2px solid var(--accent); }

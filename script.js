@@ -73,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const generateButton = document.getElementById('generate');
     const solverButton = document.getElementById('solver');
     const solverStatus = document.getElementById('solverStatus');
+    const solverLogs = document.getElementById('solverLogs');
     const messageDiv = document.getElementById('message');
 
     function invariant(condition, message) {
@@ -256,28 +257,56 @@ document.addEventListener('DOMContentLoaded', () => {
         updateActionButtons();
     }
 
-    // Busca una trayectoria completa, usando los operadores puros del oráculo G2.
-    // Los índices distinguen piezas repetidas dentro de la bandeja.
-    function findSolverPlan(initialBoard, pieceSet) {
-        const pending = pieceSet.map((piece, index) => ({piece, index}))
-            .filter(entry => !entry.piece.played);
-        function search(state, remaining) {
-            if (!remaining.length) return [];
-            for (let k = 0; k < remaining.length; k++) {
-                const {piece, index} = remaining[k];
-                const rest = remaining.filter((_, i) => i !== k);
-                for (let row = 0; row <= boardSize - piece.shape.length; row++) {
-                    for (let col = 0; col <= boardSize - piece.shape[0].length; col++) {
-                        if (!canPlaceOnBoard(state, piece, row, col)) continue;
-                        const next = placeAndClearOnBoard(state, piece, row, col);
-                        const tail = search(next, rest);
-                        if (tail !== null) return [{index, row, col}, ...tail];
-                    }
+    // Registro visible y consola. Conserva las 200 líneas más recientes de la partida.
+    function solverLog(level, message) {
+        const line = document.createElement('div');
+        line.className = 'solver-log-line';
+        line.dataset.level = level;
+        line.textContent = level + ' ' + message;
+        const follow = solverLogs.scrollHeight - solverLogs.scrollTop - solverLogs.clientHeight < 24;
+        solverLogs.appendChild(line);
+        while (solverLogs.children.length > 200) solverLogs.removeChild(solverLogs.firstChild);
+        if (follow) solverLogs.scrollTop = solverLogs.scrollHeight;
+        (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.info)(line.textContent);
+    }
+
+    function formatQuality(q) {
+        return q ? (100*q.num/q.den).toFixed(8) + '%' : '—';
+    }
+
+    function requestOptimalPlan() {
+        return new Promise((resolve, reject) => {
+            // Worker independiente: el navegador puede pintar y recibir eventos mientras calcula.
+            let worker;
+            try {
+                worker = new Worker('solver-worker.js?v=1.77');
+            } catch (error) { reject(error); return; }
+            const finish = (callback, value) => { worker.terminate(); callback(value); };
+            worker.onerror = event => finish(reject, new Error(event.message || 'Error del motor DMS'));
+            worker.onmessageerror = () => finish(reject, new Error('Respuesta ilegible del motor DMS'));
+            worker.onmessage = ({data}) => {
+                const {type, best, stats} = data;
+                if (type === 'improvement') {
+                    solverStatus.textContent = 'Solver: optimizando · ' + formatQuality(best);
+                    solverLog('INFO', 'DMS | mejora=' + formatQuality(best) + ' | SAT | estados=' + stats.states);
+                } else if (type === 'progress') {
+                    solverLog('INFO', 'THINK | estados=' + stats.states + ' | cache=' + stats.hits +
+                        ' | mejor=' + formatQuality(best) + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
+                } else if (type === 'result') {
+                    finish(resolve, data);
+                } else if (type === 'error') {
+                    finish(reject, new Error(data.message));
                 }
-            }
-            return null;
-        }
-        return search(initialBoard, pending);
+            };
+            try {
+                worker.postMessage({
+                    board: board.map(row => row.map(cell => cell !== null)),
+                    catalog: pieces.map(piece => piece.shape),
+                    pending: currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
+                        .filter(piece => !piece.played)
+                });
+            } catch (error) { finish(reject, error); }
+        });
     }
 
     function chargeSolver() {
@@ -292,33 +321,65 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function runSolver() {
         if (isGameOver || isTransitioning || isSolving) return;
-        const plan = findSolverPlan(board, currentPieces);
-        if (!plan || !plan.length) {
-            solverStatus.textContent = plan ? 'No quedan piezas pendientes.' :
-                'No hay solución completa para las piezas pendientes. Sin descuento.';
-            return;
-        }
-
         isSolving = true;
         updateActionButtons();
-        const charge = chargeSolver();
+        let charge = 0;
         let placed = 0;
+        let charged = false;
         try {
+            solverStatus.textContent = 'Solver: buscando la solución óptima…';
+            solverLog('INFO', 'ATG | estado=SEARCHING | motor=DMS | piezas=' +
+                currentPieces.filter(piece => !piece.played).length);
+            const result = await requestOptimalPlan();
+            const {plan, best, stats, proof} = result;
+            solverLog('INFO', 'DMS | visitas=' + stats.calls + ' | estados=' + stats.states +
+                ' | cache=' + stats.hits + ' | finales=' + stats.terminals);
+            solverLog('INFO', 'DMS | mejoras=' + stats.improvements + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
+            if (!plan || !plan.length) {
+                solverLog('WARN', 'EXACTO | ' + (plan ? 'sin piezas pendientes' : 'UNSAT') + ' | sin descuento');
+                solverStatus.textContent = plan ? 'No quedan piezas pendientes.' :
+                    'No hay solución completa para las piezas pendientes. Sin descuento.';
+                return;
+            }
+            // Comprobar el testigo completo sobre una copia antes de cobrar.
+            let simulated = cloneBoard(board);
+            const expected = new Set(currentPieces.map((piece,index) => piece.played ? -1 : index).filter(i => i >= 0));
+            for (const {index,row,col} of plan) {
+                if (!expected.delete(index) || !Number.isInteger(row) || !Number.isInteger(col) || row < 0 || col < 0 ||
+                    !canPlaceOnBoard(simulated,currentPieces[index],row,col))
+                    throw new Error('Testigo DMS inválido');
+                simulated = placeAndClearOnBoard(simulated,currentPieces[index],row,col);
+            }
+            const m = calculateMetrics(simulated);
+            const r = m.regions || 1;
+            const numerator = m.placements*64*r + m.free*maxMobility;
+            const denominator = 2*maxMobility*64*r;
+            if (expected.size || !best || numerator*best.den !== best.num*denominator)
+                throw new Error('Calidad del testigo no coincide');
+            solverLog('INFO', 'EXACTO | mejora sobre ' + formatQuality(best) + ' | UNSAT | Q exacta=' + best.num + '/' + best.den + ' | prueba=' +
+                (proof === 'cota100' ? 'cota 100%' : 'estados agotados'));
+            solverLog('INFO', 'ATG | estado=OPTIMAL | M01=' + m.mobility.toFixed(4) + '% | M02=' +
+                m.connectivity.toFixed(4) + '% | Q=' + formatQuality(best));
+            charge = chargeSolver();
+            charged = true;
+            solverLog('INFO', 'COSTO | descuento=' + (charge/100).toFixed(2) + ' | saldo=' + (scoreCents/100).toFixed(2));
             for (const {index, row, col} of plan) {
                 selectedPieceIndex = index;
                 displayPieces();
                 drawGhost(currentPieces[index], row, col, true);
                 solverStatus.textContent = 'Solver: pieza ' + (placed + 1) + ' de ' + plan.length;
+                solverLog('INFO', 'JUGADA | pieza=' + (index + 1) + ' | fila=' + (row + 1) + ' | columna=' + (col + 1) + ' | pausa=2s');
                 await new Promise(resolve => setTimeout(resolve, SOLVER_STEP_MS));
                 if (!await handleCellClick(row, col, true)) throw new Error('Trayectoria inválida');
                 placed++;
             }
             solverStatus.textContent = 'Solver completado: ' + placed + ' piezas · costo ' +
                 metricFormat.format(charge / 100) + ' pts.';
+            solverLog('INFO', 'ATG | estado=COMPLETED | colocadas=' + placed);
         } catch (error) {
-            console.error('Solver:', error);
+            solverLog('ERROR', 'ATG | ' + error.message);
             // Una falla antes de colocar la primera pieza no tiene costo.
-            if (!placed) {
+            if (charged && !placed) {
                 scoreCents += charge;
                 scoreUI.solverCost.textContent = '—';
                 renderScore();
@@ -677,11 +738,14 @@ document.addEventListener('DOMContentLoaded', () => {
     generatePieces();
     updateActionButtons();
     solverButton.addEventListener('click', runSolver);
+    solverLog('INFO', 'ATG | estado=IDLE');
 
     // Reset botón
     generateButton.addEventListener('click', () => {
         if (isTransitioning || isSolving) return;
         solverStatus.textContent = '';
+        solverLogs.replaceChildren();
+        solverLog('INFO', 'ATG | estado=IDLE');
         board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
         selectedPieceIndex = null;
         currentPieces = [];
