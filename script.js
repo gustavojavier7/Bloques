@@ -380,7 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
         drawGhost(piece, row, col, true);
         try {
             for (let phase = 0; phase < 2 * ZEN_BLINKS && !zen.stopped; phase++) {
-                gameBoard.classList.toggle('zen-green', phase % 2 === 1);
+                gameBoard.classList.toggle('zen-green', phase % 2 === 0);
                 await wait(ZEN_HALF_PERIOD_MS);
             }
         } finally {
