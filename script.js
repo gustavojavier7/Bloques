@@ -368,14 +368,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 displayPieces();
                 drawGhost(currentPieces[index], row, col, true);
                 solverStatus.textContent = 'Solver: pieza ' + (placed + 1) + ' de ' + plan.length;
-                solverLog('INFO', 'JUGADA | pieza=' + (index + 1) + ' | fila=' + (row + 1) + ' | columna=' + (col + 1) + ' | pausa=2s');
                 await new Promise(resolve => setTimeout(resolve, SOLVER_STEP_MS));
                 if (!await handleCellClick(row, col, true)) throw new Error('Trayectoria inválida');
                 placed++;
             }
             solverStatus.textContent = 'Solver completado: ' + placed + ' piezas · costo ' +
                 metricFormat.format(charge / 100) + ' pts.';
-            solverLog('INFO', 'ATG | estado=COMPLETED | colocadas=' + placed);
+            solverLog('INFO', 'ATG | estado=COMPLETED');
         } catch (error) {
             solverLog('ERROR', 'ATG | ' + error.message);
             // Una falla antes de colocar la primera pieza no tiene costo.
