@@ -133,6 +133,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        const mobility = 100 * placements / maxMobility;
+        return {placements, mobility, ...measureRegions(boardState)};
+    }
+
+    function measureRegions(boardState) {
         // Componentes conexas de casillas libres: exclusivamente 4 vecinos.
         const seen = Array.from({length: boardSize}, () => Array(boardSize).fill(false));
         const areas = [];
@@ -160,9 +165,49 @@ document.addEventListener('DOMContentLoaded', () => {
         areas.sort((a, b) => b - a);
         const free = areas.reduce((sum, area) => sum + area, 0);
         const regions = areas.length;
-        const mobility = 100 * placements / maxMobility;
         const connectivity = regions ? 100 * free / (boardSize ** 2 * regions) : 0;
-        return {placements, mobility, connectivity, free, regions, areas};
+        return {connectivity, free, regions, areas};
+    }
+
+    // Índices de escasez de opciones para completar la terna, independientes del puntaje.
+    function calculateRisk(boardState, hand) {
+        const pending = hand.filter(piece => !piece.played);
+        if (!pending.length) return null;
+        // measureRegions considera libres las casillas null. Solo marcamos la unión
+        // de las huellas de jugadas que dejan al menos una solución completa.
+        const coverage = Array.from({length: boardSize}, () => Array(boardSize).fill(false));
+        let capacity = 0, legal = 0, safe = 0;
+        for (const [index, piece] of pending.entries()) {
+            const rest = pending.filter((_, i) => i !== index);
+            const rows = boardSize + 1 - piece.shape.length;
+            const cols = boardSize + 1 - piece.shape[0].length;
+            capacity += rows * cols;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!canPlaceOnBoard(boardState, piece, r, c)) continue;
+                    legal++;
+                    if (rest.length && !isPieceSetSolvable(placeAndClearOnBoard(boardState, piece, r, c), rest)) continue;
+                    safe++;
+                    piece.shape.forEach((row, y) => row.forEach((cell, x) => {
+                        if (cell) coverage[r + y][c + x] = null;
+                    }));
+                }
+            }
+        }
+        return {legal, safe, mobility: 100 - 100 * safe / capacity,
+            connectivity: 100 - measureRegions(coverage).connectivity};
+    }
+
+    function updateRisk() {
+        const risk = calculateRisk(board, currentPieces);
+        const panel = document.getElementById('riskPanel');
+        panel.hidden = !risk;
+        if (!risk) return;
+        panel.dataset.lost = String(!risk.safe);
+        document.getElementById('riskMobility').textContent = metricFormat.format(risk.mobility);
+        document.getElementById('riskConnectivity').textContent = metricFormat.format(risk.connectivity);
+        document.getElementById('riskStatus').textContent = !risk.legal ? 'Sin jugadas legales' :
+            !risk.safe ? 'Derrota inevitable' : 'Colocaciones con solución · ' + risk.safe + ' de ' + risk.legal;
     }
 
     const metricFormat = new Intl.NumberFormat('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -513,6 +558,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 displayPieces();
                 const cleared = await checkAndClearLines();
                 const after = updateMetrics();
+                updateRisk();
                 if (assisted) {
                     renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
                 } else {
@@ -725,6 +771,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         displayPieces();
+
+        updateRisk();
 
         // Verificación final de muerte: Si ni siquiera las 1x1 caben, entonces sí es Game Over
         if (checkGameOver()) {
