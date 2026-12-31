@@ -10,7 +10,9 @@ function game(rows, hand = [0,0,0]) {
     const events = [];
     class Element {
         children = []; style = {}; dataset = {};
-        classList = {toggle(){}, add(name){if (name === 'preview-valid') events.push('ghost')}, remove(){}};
+        classList = {toggle(name, active){
+            if (name === 'zen-green') events.push(active ? 'green' : 'dark');
+        }, add(name){if (name === 'preview-valid') events.push('ghost')}, remove(){}};
         set innerHTML(value) { this.children = []; }
         setAttribute(key, value) { this[key] = value; }
         appendChild(child) { this.children.push(child); }
@@ -67,8 +69,11 @@ test('ZEN sigue en 50 exacto y solo actualiza al cerrar la terna', async () => {
     assert.equal(events.filter(e => e === 'metrics').length, 1);
     assert.equal(events.filter(e => e === 'risk').length, 1);
     assert.equal(events.filter(e => e === 330).length, 2);
-    assert(events.filter(e => e === 'ghost').length > 3);
-    events.forEach((e,i) => { if (e === 'ghost') assert.equal(events[i+1],100); });
+    assert.equal(events.filter(e => e === 'ghost').length, 3);
+    const blink = ['dark', 150, 'green', 150];
+    events.forEach((e,i) => {
+        if (e === 'ghost') assert.deepEqual(events.slice(i+1,i+13), [...blink, ...blink, ...blink]);
+    });
     events.length = 0;
     await ui.zen.click();
     assert.deepEqual(events, []);
@@ -109,4 +114,14 @@ test('Solver normal sigue descontando la mitad y conserva su objetivo original',
     assert.equal(ui.scoreTotal.textContent, '61,73');
     assert(events.includes('solver'));
     assert(!events.includes('zen'));
+});
+
+test('Detener ZEN durante el parpadeo cancela la colocación', async () => {
+    const {ui,events,clock} = game(half);
+    clock.onWait = ms => { if (ms === 150) ui.zen.click(); };
+    await ui.zen.click();
+    assert.deepEqual(events, ['zen', 'ghost', 'dark', 150]);
+    assert.equal(ui.regionValue.textContent, '50,00 %');
+    assert.equal(ui.solver.disabled, false);
+    assert.equal(ui.scoreTotal.textContent, '123,45');
 });

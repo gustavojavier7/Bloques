@@ -316,5 +316,11 @@ h1 {
 
 #zen { grid-column: 1 / -1; background: #373456; border-color: #9385d7; }
 #zen:hover, #zen[aria-pressed="true"] { background: #524780; }
-/* La transición normal de sombra dura más que una vista previa ZEN. */
-.zen-active .cell { transition-property: background-color; }
+.zen-active .cell { transition: none; }
+.zen-active .cell.preview-valid {
+    box-shadow: none;
+    background-color: var(--valid);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .zen-active:not(.zen-green) .cell.preview-valid { background-color: var(--game-bg); }
+}
