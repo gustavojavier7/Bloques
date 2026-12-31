@@ -257,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateActionButtons();
     }
 
-    // Registro visible y consola. Conserva las 200 líneas más recientes de la partida.
+    // Registro visible y consola. Conserva las 200 líneas más recientes de la ejecución actual.
     function solverLog(level, message) {
         const line = document.createElement('div');
         line.className = 'solver-log-line';
@@ -327,6 +327,8 @@ document.addEventListener('DOMContentLoaded', () => {
         let placed = 0;
         let charged = false;
         try {
+            solverLogs.replaceChildren();
+            solverLogs.scrollTop = 0;
             solverStatus.textContent = 'Solver: buscando la solución óptima…';
             solverLog('INFO', 'ATG | estado=SEARCHING | motor=DMS | piezas=' +
                 currentPieces.filter(piece => !piece.played).length);
