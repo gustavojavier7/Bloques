@@ -157,15 +157,17 @@ h1 {
     .cell.clearing { animation: none; }
 }
 
-/* Panel de descriptores: al costado en escritorio y debajo en pantallas estrechas. */
+/* En móvil se prioriza el tablero; en escritorio la consola queda a la izquierda. */
 .game-layout {
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "play" "metrics" "logs";
     gap: clamp(12px, 2.5vw, 22px);
     align-items: start;
 }
 .play-area {
+    grid-area: play;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -173,6 +175,7 @@ h1 {
     gap: clamp(10px, 2vw, 18px);
 }
 .metrics-panel {
+    grid-area: metrics;
     width: min(100%, 560px);
     justify-self: center;
     min-width: 0;
@@ -204,7 +207,18 @@ h1 {
 .region-areas { list-style: none; padding: 0; margin: 4px 0 0; color: var(--muted); font-size: .77rem; line-height: 1.5; overflow-wrap: anywhere; }
 .button:disabled { opacity: .55; cursor: wait; }
 @media (min-width: 760px) {
-    .game-layout { grid-template-columns: minmax(0, 560px) minmax(220px, 260px); justify-content: center; }
+    .game-layout {
+        grid-template-columns: minmax(220px, 260px) minmax(0, 560px);
+        grid-template-areas: "logs play" "metrics metrics";
+        justify-content: center;
+    }
+}
+@media (min-width: 1100px) {
+    .container { width: min(100%, 1220px); }
+    .game-layout {
+        grid-template-columns: minmax(220px, 1fr) minmax(0, 560px) minmax(220px, 260px);
+        grid-template-areas: "logs play metrics";
+    }
     .metrics-panel { width: 100%; }
 }
 
@@ -259,9 +273,10 @@ h1 {
 
 /* Consola ATG: ancho independiente del tablero, altura acotada. */
 .solver-log-panel {
-    width: 100%;
+    grid-area: logs;
+    width: min(100%, 560px);
+    justify-self: center;
     min-width: 0;
-    margin-top: 16px;
     padding: 12px;
     text-align: left;
     background: var(--container-bg);
@@ -286,3 +301,11 @@ h1 {
 .solver-log-line[data-level="WARN"] { color: #f6c453; }
 .solver-log-line[data-level="ERROR"] { color: #f27676; }
 .solver-logs:focus-visible { outline: 2px solid var(--accent); }
+
+@media (min-width: 760px) {
+    .solver-log-panel { width: 100%; }
+    .solver-logs {
+        height: clamp(280px, calc(100svh - 260px), 520px);
+        max-height: none;
+    }
+}

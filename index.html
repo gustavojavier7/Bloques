@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bloques - V1.77</title>
+    <title>Bloques - V1.78</title>
     <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=1.77">
+    <link rel="stylesheet" href="styles.css?v=1.78">
 </head>
 <body>
     <main class="container">
         <header class="game-header">
-            <h1>Bloques V1.77</h1>
+            <h1>Bloques V1.78</h1>
             <div class="score-total">
                 <span>Puntaje</span>
                 <strong id="scoreTotal" aria-live="polite">0,00</strong>
@@ -55,11 +55,11 @@
                     <ul id="regionAreas" class="region-areas" aria-label="Área y puntos individuales por región"></ul>
                 </section>
             </aside>
+            <section class="solver-log-panel" aria-labelledby="solverLogTitle">
+                <h2 id="solverLogTitle">Registro del Solver ATG</h2>
+                <div id="solverLogs" class="solver-logs" role="log" aria-label="Registro de búsqueda" aria-live="off" tabindex="0"></div>
+            </section>
         </div>
-        <section class="solver-log-panel" aria-labelledby="solverLogTitle">
-            <h2 id="solverLogTitle">Registro del Solver ATG</h2>
-            <div id="solverLogs" class="solver-logs" role="log" aria-label="Registro de búsqueda" aria-live="off" tabindex="0"></div>
-        </section>
     </main>
     <script src="script.js?v=1.77"></script>
 </body>
