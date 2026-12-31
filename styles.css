@@ -313,3 +313,8 @@ h1 {
 #riskPanel dd { color: #f6c453; font-size: 1rem; font-weight: bold; }
 #riskStatus { margin: 8px 0 5px; font-size: .9rem; }
 #riskPanel[data-lost="true"] :is(dd, #riskStatus) { color: var(--invalid); }
+
+#zen { grid-column: 1 / -1; background: #373456; border-color: #9385d7; }
+#zen:hover, #zen[aria-pressed="true"] { background: #524780; }
+/* La transición normal de sombra dura más que una vista previa ZEN. */
+.zen-active .cell { transition-property: background-color; }

@@ -39,11 +39,7 @@ function makeCatalog(shapes) {
     return {positions, all: positions.flat(), ids: new Map(shapes.map((s,i) => [shapeKey(s),i]))};
 }
 
-function evaluate(board, anchors) {
-    // La conversión a dos mitades de 32 bits acelera las 1633 pruebas de colisión.
-    const lo = Number(board & 0xffffffffn)|0, hi = Number(board >> 32n)|0;
-    let mobility = 0;
-    for (const a of anchors) if (!(lo & a.lo) && !(hi & a.hi)) mobility++;
+function connectivity(board) {
     const free = FULL ^ board;
     let todo = free, regions = 0;
     while (todo) {
@@ -57,13 +53,23 @@ function evaluate(board, anchors) {
         }
         todo ^= component;
     }
-    const count = popcount(free), r = regions || 1;
+    const count = popcount(free);
+    return {num: count, den: 64*(regions || 1), free: count, regions};
+}
+
+function evaluate(board, anchors) {
+    // La conversión a dos mitades de 32 bits acelera las 1633 pruebas de colisión.
+    const lo = Number(board & 0xffffffffn)|0, hi = Number(board >> 32n)|0;
+    let mobility = 0;
+    for (const a of anchors) if (!(lo & a.lo) && !(hi & a.hi)) mobility++;
+    const {free: count, regions} = connectivity(board);
+    const r = regions || 1;
     // Q=(M01+M02)/2. Productos cruzados enteros por debajo de 2^53.
     return {num: mobility*64*r + count*anchors.length, den: 2*anchors.length*64*r,
         placements: mobility, free: count, regions};
 }
 
-function optimize({board, catalog, pending}, emit = () => {}) {
+function optimize({board, catalog, pending, zen = false}, emit = () => {}) {
     const start = performance.now();
     const {positions, all, ids} = makeCatalog(catalog);
     if (ids.size !== 38 || all.length !== 1633) throw new Error('Catálogo ATG inválido');
@@ -95,7 +101,7 @@ function optimize({board, catalog, pending}, emit = () => {}) {
         seen.add(key);
         if (!remaining.length) {
             terminals++;
-            const q = evaluate(state, all);
+            const q = zen ? connectivity(state) : evaluate(state, all);
             if (!best || q.num*best.den > best.num*q.den) {
                 best = q; bestPath = path.slice(); improvements++;
                 emit('improvement', {best, stats:stats()});

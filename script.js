@@ -71,6 +71,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const gameBoard = document.getElementById('gameBoard');
     const piecesDiv = document.getElementById('pieces');
     const generateButton = document.getElementById('generate');
+    const zenButton = document.getElementById('zen');
+    let zen = null;
     const solverButton = document.getElementById('solver');
     const solverStatus = document.getElementById('solverStatus');
     const solverLogs = document.getElementById('solverLogs');
@@ -292,6 +294,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateActionButtons() {
+        zenButton.disabled = !zen && (isTransitioning || isSolving || isGameOver);
+        zenButton.textContent = zen ? 'Detener ZEN' : 'ZEN · M02 > 50 % · Sin costo';
+        zenButton.setAttribute('aria-pressed', String(Boolean(zen)));
+        gameBoard.classList.toggle("zen-active", Boolean(zen));
         generateButton.disabled = isTransitioning || isSolving;
         solverButton.disabled = isTransitioning || isSolving || isGameOver ||
             !currentPieces.some(piece => !piece.played);
@@ -319,18 +325,24 @@ document.addEventListener('DOMContentLoaded', () => {
         return q ? (100*q.num/q.den).toFixed(8) + '%' : '—';
     }
 
-    function requestOptimalPlan() {
+    function requestOptimalPlan(session = null) {
         return new Promise((resolve, reject) => {
             // Worker independiente: el navegador puede pintar y recibir eventos mientras calcula.
             let worker;
             try {
-                worker = new Worker('solver-worker.js?v=1.77');
+                worker = new Worker('solver-worker.js?v=1.82');
             } catch (error) { reject(error); return; }
-            const finish = (callback, value) => { worker.terminate(); callback(value); };
+            const finish = (callback, value) => {
+                if (session) session.cancelSearch = null;
+                worker.terminate();
+                callback(value);
+            };
+            if (session) session.cancelSearch = () => finish(resolve, null);
             worker.onerror = event => finish(reject, new Error(event.message || 'Error del motor DMS'));
             worker.onmessageerror = () => finish(reject, new Error('Respuesta ilegible del motor DMS'));
             worker.onmessage = ({data}) => {
                 const {type, best, stats} = data;
+                if (session && (type === 'progress' || type === 'improvement')) return;
                 if (type === 'improvement') {
                     solverStatus.textContent = 'Solver: optimizando · ' + formatQuality(best);
                     solverLog('INFO', 'DMS | mejora=' + formatQuality(best) + ' | SAT | estados=' + stats.states);
@@ -345,6 +357,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             try {
                 worker.postMessage({
+                    zen: Boolean(session),
                     board: board.map(row => row.map(cell => cell !== null)),
                     catalog: pieces.map(piece => piece.shape),
                     pending: currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
@@ -352,6 +365,99 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             } catch (error) { finish(reject, error); }
         });
+    }
+
+    const ZEN_PREVIEW_MS = 100;
+    const ZEN_PAUSE_MS = 330;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function previewZenMove({index, row, col}) {
+        selectedPieceIndex = index;
+        displayPieces();
+        const piece = currentPieces[index];
+        if (!piece || piece.played || !canPlacePiece(piece, row, col)) throw new Error('Plan ZEN inválido');
+        // Recorrer anclajes legales en zigzag y terminar en el elegido por el motor.
+        for (let r = 0; r <= boardSize - piece.shape.length; r++) {
+            for (let x = 0; x < boardSize; x++) {
+                const c = r % 2 ? boardSize - 1 - x : x;
+                if ((r === row && c === col) || !canPlacePiece(piece, r, c)) continue;
+                if (zen.stopped) return;
+                drawGhost(piece, r, c, true);
+                await wait(ZEN_PREVIEW_MS);
+            }
+        }
+        if (zen.stopped) return;
+        drawGhost(piece, row, col, true);
+        await wait(ZEN_PREVIEW_MS);
+    }
+
+    async function toggleZen() {
+        if (zen) {
+            zen.stopped = true;
+            zen.cancelSearch?.();
+            solverStatus.textContent = 'Deteniendo ZEN…';
+            return;
+        }
+        if (isGameOver || isTransitioning || isSolving) return;
+        if (previousMetrics.connectivity > 50) {
+            solverStatus.textContent = 'ZEN · La conectividad ya supera el 50 %.';
+            return;
+        }
+        zen = {stopped: false};
+        isSolving = true;
+        selectedPieceIndex = null;
+        refreshBoardView();
+        displayPieces();
+        updateActionButtons();
+        let rounds = 0, dirty = false;
+        try {
+            while (!zen.stopped && !isGameOver && previousMetrics.connectivity <= 50) {
+                solverStatus.textContent = 'ZEN · Buscando la mejor conectividad…';
+                const result = await requestOptimalPlan(zen);
+                if (zen.stopped) break;
+                if (!result.plan?.length) {
+                    solverStatus.textContent = 'ZEN · No hay solución para esta terna.';
+                    return;
+                }
+                for (const [i, move] of result.plan.entries()) {
+                    solverStatus.textContent = 'ZEN · Terna ' + (rounds + 1) + ' · Pieza ' +
+                        (i + 1) + ' de ' + result.plan.length;
+                    await previewZenMove(move);
+                    if (zen.stopped) break;
+                    refreshBoardView();
+                    dirty = true;
+                    if (!await handleCellClick(move.row, move.col, true)) throw new Error('Jugada ZEN inválida');
+                    if (i + 1 === result.plan.length) {
+                        rounds++;
+                        updateMetrics();
+                        updateRisk();
+                        dirty = false;
+                        solverLog('INFO', 'ZEN | terna=' + rounds + ' | M02=' +
+                            metricFormat.format(previousMetrics.connectivity) + ' %');
+                    }
+                    if (zen.stopped || isGameOver || previousMetrics.connectivity > 50) break;
+                    await wait(ZEN_PAUSE_MS);
+                    if (zen.stopped) break;
+                }
+            }
+            solverStatus.textContent = zen.stopped ? 'ZEN detenido.' : isGameOver ? 'ZEN · Fin de partida.' :
+                'ZEN · Objetivo alcanzado · M02 ' + metricFormat.format(previousMetrics.connectivity) + ' %';
+        } catch (error) {
+            solverLog('ERROR', 'ZEN | ' + error.message);
+            solverStatus.textContent = 'ZEN interrumpido. Puntaje intacto.';
+        } finally {
+            zen = null;
+            selectedPieceIndex = null;
+            isSolving = false;
+            refreshBoardView();
+            displayPieces();
+            updateActionButtons();
+            // Si se detuvo a mitad de terna, restablecer la referencia del puntaje manual.
+            if (dirty) {
+                updateMetrics();
+                updateRisk();
+            }
+        }
     }
 
     function chargeSolver() {
@@ -557,19 +663,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Lógica de juego
                 displayPieces();
                 const cleared = await checkAndClearLines();
-                const after = updateMetrics();
-                updateRisk();
-                if (assisted) {
-                    renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
-                } else {
-                    solverStatus.textContent = '';
-                    applyScore(before, after, cleared);
+                if (!zen) {
+                    const after = updateMetrics();
+                    updateRisk();
+                    if (assisted) {
+                        renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
+                    } else {
+                        solverStatus.textContent = '';
+                        applyScore(before, after, cleared);
+                    }
                 }
 
                 const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
 
                 if (allPlayed) {
-                    await new Promise(resolve => setTimeout(resolve, 100));
+                    if (!zen) await wait(100);
                     generatePieces();
                     if (checkGameOver()) {
                         showGameOver();
@@ -771,8 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         displayPieces();
-
-        updateRisk();
+        if (!zen) updateRisk();
 
         // Verificación final de muerte: Si ni siquiera las 1x1 caben, entonces sí es Game Over
         if (checkGameOver()) {
@@ -786,6 +893,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resetScore();
     generatePieces();
     updateActionButtons();
+    zenButton.addEventListener('click', toggleZen);
     solverButton.addEventListener('click', runSolver);
     solverLog('INFO', 'ATG | estado=IDLE');
 
