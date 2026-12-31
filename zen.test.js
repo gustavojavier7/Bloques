@@ -49,6 +49,7 @@ function game(rows, hand = [0,0,0]) {
             displayPieces();
         };
         // Inicialización`).replace('function updateMetrics(reset = false) {', "$& events.push('metrics');")
+        .replace('function placePieceAt(piece, row, col) {', "$& events.push('solid');")
         .replace('function updateRisk() {', "$& events.push('risk');");
     vm.runInNewContext(source, context);
     document.DOMContentLoaded();
@@ -70,9 +71,9 @@ test('ZEN sigue en 50 exacto y solo actualiza al cerrar la terna', async () => {
     assert.equal(events.filter(e => e === 'risk').length, 1);
     assert.equal(events.filter(e => e === 330).length, 2);
     assert.equal(events.filter(e => e === 'ghost').length, 3);
-    const blink = ['dark', 150, 'green', 150];
+    const blink = ['green', 150, 'dark', 150];
     events.forEach((e,i) => {
-        if (e === 'ghost') assert.deepEqual(events.slice(i+1,i+13), [...blink, ...blink, ...blink]);
+        if (e === 'ghost') assert.deepEqual(events.slice(i+1,i+14), [...blink, ...blink, ...blink, 'solid']);
     });
     events.length = 0;
     await ui.zen.click();
@@ -120,8 +121,17 @@ test('Detener ZEN durante el parpadeo cancela la colocación', async () => {
     const {ui,events,clock} = game(half);
     clock.onWait = ms => { if (ms === 150) ui.zen.click(); };
     await ui.zen.click();
-    assert.deepEqual(events, ['zen', 'ghost', 'dark', 150]);
+    assert.deepEqual(events, ['zen', 'ghost', 'green', 150]);
     assert.equal(ui.regionValue.textContent, '50,00 %');
     assert.equal(ui.solver.disabled, false);
     assert.equal(ui.scoreTotal.textContent, '123,45');
+});
+
+test('ZEN conserva el fantasma del puntero y solo oculta su sombra durante la fase oscura', () => {
+    const css = fs.readFileSync(__dirname + '/styles.css', 'utf8');
+    const rules = [...css.matchAll(/([^{}]*\.preview-valid)\s*\{([^}]*)\}/g)];
+    assert.equal(rules.length, 2);
+    assert.match(rules[0][2], /box-shadow:.*inset/);
+    assert.equal(rules[1][1].trim(), '.zen-active:not(.zen-green) .cell.preview-valid');
+    assert.equal(rules[1][2].trim(), 'box-shadow: none;');
 });
