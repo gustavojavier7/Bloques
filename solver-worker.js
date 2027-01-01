@@ -39,7 +39,7 @@ function makeCatalog(shapes) {
     return {positions, all: positions.flat(), ids: new Map(shapes.map((s,i) => [shapeKey(s),i]))};
 }
 
-function connectivity(board) {
+function connectivity(board, components) {
     const free = FULL ^ board;
     let todo = free, regions = 0;
     while (todo) {
@@ -51,6 +51,7 @@ function connectivity(board) {
             if (expanded === component) break;
             component = expanded;
         }
+        components?.push(component);
         todo ^= component;
     }
     const count = popcount(free);
@@ -146,7 +147,7 @@ function optimize({board, catalog, pending, zen = false, topology = false}, emit
     return {plan:bestPath, best, stats:stats(), proof:boundReached?'cota100':'agotamiento'};
 }
 
-if (typeof self !== 'undefined') self.onmessage = event => {
+if (typeof importScripts === 'function') self.onmessage = event => {
     try {
         const result = optimize(event.data, (type,payload) => self.postMessage({type,...payload}));
         self.postMessage({type:'result',...result});

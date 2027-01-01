@@ -1,77 +1,54 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bloques - V1.85</title>
-    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=1.85">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloques · Duelo</title>
+<link rel="stylesheet" href="duelo.css?v=2">
 </head>
 <body>
-    <main class="container">
-        <header class="game-header">
-            <h1>Bloques V1.85</h1>
-            <div class="score-total">
-                <span>Puntaje</span>
-                <strong id="scoreTotal" aria-live="polite">0,00</strong>
-            </div>
-        </header>
-        <div class="game-layout">
-            <section class="play-area" aria-label="Juego">
-                <div id="gameBoard" class="game-board"></div>
-                <div id="pieces" class="pieces"></div>
-                <div class="game-actions">
-                    <button id="generate" class="button">Reiniciar partida</button>
-                    <button id="solver" class="button solver-button" type="button">Solver <span>−50 %</span></button>
-                    <button id="zen" class="button" type="button" aria-pressed="false">ZEN · M02 &gt; 50 % · Sin costo</button>
-                    <button id="zenTopology" class="button" type="button" aria-pressed="false" disabled>ZEN topológico · R = 1 · Sin costo</button>
-                </div>
-                <div id="message" class="message"></div>
-                <p id="solverStatus" class="solver-status" role="status"></p>
-            </section>
-            <aside class="metrics-panel" aria-label="Métricas ATG">
-                <h2>Métricas ATG</h2>
-                <section id="riskPanel" class="score-breakdown" aria-labelledby="riskTitle" hidden>
-                    <div class="score-last"><h3 id="riskTitle">Riesgo de la terna</h3><span class="metric-detail">0–100</span></div>
-                    <dl class="region-details">
-                        <div><dt>M01* · Movilidad</dt><dd id="riskMobility">—</dd></div>
-                        <div><dt>M02* · Conectividad</dt><dd id="riskConnectivity">—</dd></div>
-                    </dl>
-                    <p id="riskStatus" role="status"></p>
-                    <p class="metric-detail">100 indica derrota inevitable. La escala mide la escasez de opciones.</p>
-                </section>
-                <section class="score-breakdown" aria-labelledby="lastScoreTitle">
-                    <div class="score-last"><h3 id="lastScoreTitle">Última jugada</h3><strong id="scoreLast">—</strong></div>
-                    <dl class="score-details">
-                        <div><dt>Colocación</dt><dd id="scorePlacement">—</dd></div>
-                        <div><dt>Bonificación ATG</dt><dd id="scoreBonus">—</dd></div>
-                        <div><dt>Filas / columnas</dt><dd id="scoreLines">—</dd></div>
-                        <div><dt>Último costo Solver</dt><dd id="solverCost">—</dd></div>
-                    </dl>
-                </section>
-                <section class="metric metric-mobility" aria-labelledby="mobilityTitle">
-                    <h3 id="mobilityTitle">M01 · Movilidad</h3>
-                    <div class="metric-line"><strong id="mobilityValue">—</strong><span id="mobilityDelta" class="metric-delta">—</span></div>
-                    <meter id="mobilityBar" min="0" max="100" value="0" aria-label="Movilidad geométrica"></meter>
-                    <p id="mobilityCount" class="metric-detail"></p>
-                </section>
-                <section class="metric metric-regions" aria-labelledby="regionTitle">
-                    <h3 id="regionTitle">M02 · Conectividad</h3>
-                    <div class="metric-line"><strong id="regionValue">—</strong><span id="regionDelta" class="metric-delta">—</span></div>
-                    <meter id="regionBar" min="0" max="100" value="0" aria-label="Conectividad regional"></meter>
-                    <dl class="region-details">
-                        <div><dt>Casillas libres</dt><dd id="freeCount">—</dd></div>
-                        <div><dt>Regiones libres</dt><dd id="regionCount">—</dd></div>
-                    </dl>
-                    <ul id="regionAreas" class="region-areas" aria-label="Área y puntos individuales por región"></ul>
-                </section>
-            </aside>
-            <section class="solver-log-panel" aria-labelledby="solverLogTitle">
-                <h2 id="solverLogTitle">Registro del Solver ATG</h2>
-                <div id="solverLogs" class="solver-logs" role="log" aria-label="Registro de búsqueda" aria-live="off" tabindex="0"></div>
-            </section>
+<main>
+<header>
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#51dfbc" d="M1 1h14v14H1zm0 18h14v14H1zm18 0h14v14H19z"/><path fill="#ff9968" d="M19 1h14v14H19z"/></svg>
+    <h1>Bloques</h1><span class="badge">Duelo</span>
+    <nav><a href="classic.html">Clásico</a><button id="help">Reglas</button><button id="reset">↻ Reiniciar</button></nav>
+</header>
+<section class="layout">
+    <div class="arena">
+        <div class="strip"><strong id="round"></strong><span id="free"></span></div>
+        <div id="board" aria-label="Tablero de 8 por 8"></div>
+    </div>
+    <aside>
+        <div class="turn card">
+            <div class="strip"><h2 id="turn"></h2><strong id="count"></strong></div>
+            <div id="tray"></div>
+            <div id="status" role="status"></div>
+            <button id="again" hidden>Jugar otra vez</button>
         </div>
-    </main>
-    <script src="script.js?v=1.85"></script>
+        <div class="card metric">
+            <div class="strip"><h3>Regiones libres</h3><strong id="regions"></strong></div>
+            <div id="areas"></div>
+            <div class="players">
+                <div><b>Vos ↑</b>Fragmentá el espacio sin completar líneas.</div>
+                <div><b>Bot ↓</b>Debe unificar o mantener las regiones en cada jugada.</div>
+            </div>
+        </div>
+        <div class="history"><h3>Últimas jugadas</h3><ol id="log"></ol></div>
+    </aside>
+</section>
+<dialog id="rules">
+    <form method="dialog"><button aria-label="Cerrar">×</button></form>
+    <h2>Cómo jugar</h2>
+    <p>Empezás vos. Cada turno dura tres piezas. Elegí una y tocá el tablero para ubicar la esquina superior izquierda de su recuadro. Podés cambiar la selección.</p>
+    <p><b>Vos</b> buscás separar espacios libres. Perdés si completás una fila o columna, o si ninguna pieza pendiente entra. Podés ocupar la última casilla de una región.</p>
+    <p><b>El bot</b> puede borrar líneas. Ganás si después de una de sus jugadas hay más regiones que antes, una vez borradas las líneas.</p>
+    <p>Las casillas libres se conectan horizontal o verticalmente. Al empezar tu turno existe al menos una forma de colocar las tres piezas sin borrar líneas. El bot solo tiene garantizado el encastre.</p>
+    <p>Si al terminar el turno del bot ya no existe ninguna terna segura para vos, gana el bot.</p>
+</dialog>
+</main>
+<script src="catalog.js?v=2"></script>
+<script src="solver-worker.js?v=2"></script>
+<script src="duelo.js?v=2"></script>
+<script src="partida.js?v=2"></script>
 </body>
 </html>
