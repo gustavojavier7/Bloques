@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bloques · Duelo</title>
-<link rel="stylesheet" href="duelo.css?v=2">
+<link rel="stylesheet" href="duelo.css?v=2.1">
 </head>
 <body>
 <main>
@@ -25,6 +25,12 @@
             <div id="status" role="status"></div>
             <button id="again" hidden>Jugar otra vez</button>
         </div>
+        <section class="card live" aria-label="Métricas en tiempo real">
+            <label for="mobility"><span><b>M01</b> Movilidad</span><output id="m01"></output></label>
+            <progress id="mobility" max="100"></progress>
+            <label for="connectivity"><span><b>M02</b> Conectividad</span><output id="m02"></output></label>
+            <progress id="connectivity" max="100"></progress>
+        </section>
         <div class="card metric">
             <div class="strip"><h3>Regiones libres</h3><strong id="regions"></strong></div>
             <div id="areas"></div>
@@ -43,12 +49,13 @@
     <p><b>Vos</b> buscás separar espacios libres. Perdés si completás una fila o columna, o si ninguna pieza pendiente entra. Podés ocupar la última casilla de una región.</p>
     <p><b>El bot</b> puede borrar líneas. Ganás si después de una de sus jugadas hay más regiones que antes, una vez borradas las líneas.</p>
     <p>Las casillas libres se conectan horizontal o verticalmente. Al empezar tu turno existe al menos una forma de colocar las tres piezas sin borrar líneas. El bot solo tiene garantizado el encastre.</p>
+    <p>La apertura se arma con piezas al azar hasta separar al menos dos regiones. <b>M01</b> indica qué porcentaje de todas las colocaciones del catálogo entra sin superposición, incluso si borra líneas. <b>M02</b> divide el porcentaje de casillas libres por el número de regiones.</p>
     <p>Si al terminar el turno del bot ya no existe ninguna terna segura para vos, gana el bot.</p>
 </dialog>
 </main>
 <script src="catalog.js?v=2"></script>
 <script src="solver-worker.js?v=2"></script>
-<script src="duelo.js?v=2"></script>
-<script src="partida.js?v=2"></script>
+<script src="duelo.js?v=2.1"></script>
+<script src="partida.js?v=2.1"></script>
 </body>
 </html>

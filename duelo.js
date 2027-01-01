@@ -1,18 +1,35 @@
 // Los índices de la mano corresponden al catálogo clásico. El índice 0 es 1×1.
 const shapes = blockCatalog({}).map(piece => piece.shape);
-var anchors = makeCatalog(shapes).positions;
+const catalog = makeCatalog(shapes);
+var anchors = catalog.positions;
 
-function initialBoard() {
-    // Una barrera escalonada entre bordes opuestos, sin líneas completas.
-    const vertical = Math.random() < .5;
-    const offset = 2 + Math.floor(Math.random()*3);
-    const bend = 2 + Math.floor(Math.random()*4);
-    let board = 0n;
-    for (let i=0; i<8; i++) {
-        const j = offset + Number(i >= bend);
-        board |= 1n << BigInt(vertical ? i*8+j : j*8+i);
+function initialBoard(random = Math.random) {
+    // Elegir forma y luego anclaje. Si una forma no cabe, probar otra sin repetirla.
+    for (;;) {
+        let board = 0n;
+        for (let step=0; step<64; step++) {
+            const candidates = anchors.slice();
+            let legal;
+            do {
+                const index = Math.floor(random()*candidates.length);
+                const [positions] = candidates.splice(index,1);
+                legal = positions.filter(p=>!(board & p.mask));
+            } while (!legal.length && candidates.length);
+            if (!legal.length) break;
+            const placement = legal[Math.floor(random()*legal.length)];
+            board = clear(board | placement.mask);
+            if (connectivity(board).regions >= 2) {
+                if (canSurvive(board)) return board;
+                break; // Descartar la apertura si no tiene ninguna terna segura.
+            }
+        }
     }
-    return board;
+}
+
+function duelMetrics(board) {
+    const {placements,free,regions} = evaluate(board,catalog.all);
+    const total = catalog.all.length;
+    return {placements,total,m01:100*placements/total,m02:regions ? 100*free/(64*regions) : 0};
 }
 
 function resolveMove(board, mask, human) {

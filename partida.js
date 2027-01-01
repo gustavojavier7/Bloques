@@ -16,6 +16,16 @@ function log(actor,text) {
     if ($('log').children.length > 4) $('log').lastChild.remove();
 }
 
+const duelPercent = new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function renderMetrics(board) {
+    const {placements,total,m01,m02} = duelMetrics(board);
+    $('mobility').title = placements+' de '+total+' colocaciones posibles';
+    $('mobility').value = m01;
+    $('connectivity').value = m02;
+    $('m01').textContent = duelPercent.format(m01)+' %';
+    $('m02').textContent = duelPercent.format(m02)+' %';
+}
+
 function render() {
     const g = game;
     const components = [];
@@ -26,6 +36,8 @@ function render() {
     $('round').textContent = 'Ronda '+String(g.round).padStart(2,'0');
     $('free').textContent = free+' de 64 libres';
     $('regions').textContent = regions;
+    // Durante la animación de borrado se conserva la última posición resuelta.
+    if (!g.busy) renderMetrics(g.board);
     $('again').hidden = !g.finished;
     $('areas').replaceChildren();
     for (let i=0;i<regions;i++) {
