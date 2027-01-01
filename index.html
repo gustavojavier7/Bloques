@@ -4,14 +4,108 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bloques · Duelo</title>
-<link rel="stylesheet" href="duelo.css?v=2.1">
 </head>
 <body>
+<!-- Cada modo monta únicamente su interfaz y sus estilos. -->
+
+<template id="duelo">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#51dfbc;--orange:#ff9968;--line:#2c3949;--dim:#a9bbce;--active:var(--mint)}
+body{margin:0;background:#0c121c;color:#eff5fb;font:16px/1.4 system-ui,sans-serif}
+body.bot{--active:var(--orange)}
+main{width:min(96%,1000px);margin:auto;padding:0 14px 24px}
+header,nav,.strip,.players{display:flex;align-items:center;gap:12px}
+header{padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:25px}
+h1,h2,h3,p,ol{margin:0}
+h1{font-size:26px;letter-spacing:-1px}
+.badge,.strip,#log,h3{font:600 13px/1.5 ui-monospace,monospace}
+.badge,h3,#round{text-transform:uppercase;letter-spacing:1.4px}
+.badge{color:var(--mint);background:#133531;padding:4px 9px;border-radius:5px}
+nav{margin-left:auto}
+button,a{font:inherit;color:inherit;cursor:pointer;background:none;border:none;text-decoration:none;padding:0}
+nav>*{font-size:14px;padding:9px;color:var(--dim)}
+nav>*:hover{color:white}
+#reset,#again{border:1px solid #435367;border-radius:8px;padding:9px 14px;color:white}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:28px;align-items:start}
+.arena{width:min(100%,max(460px,100svh - 164px));justify-self:center}
+.strip{justify-content:space-between;color:var(--dim)}
+.arena .strip{margin:0 2px 12px}
+#round{color:white}
+#board,#tray,.piece{display:grid}
+#board{grid-template-columns:repeat(8,1fr);gap:clamp(3px,.5vw,6px);aspect-ratio:1;background:#111b28;border:1px solid #354255;border-radius:17px;padding:2%}
+.cell,.block{border-radius:11%;background:#223044}
+.cell{position:relative;min-width:0;touch-action:manipulation;cursor:crosshair}
+.cell:disabled{cursor:default}
+.cell.filled,.block{background:var(--tone);box-shadow:inset 0 2px #ffffff35,inset 0 -4px #0002}
+.cell.ghost:after{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--active) 46%,transparent);border:2px solid var(--active);border-radius:inherit}
+.cell.bad:after{background:#ff526a70;border-color:#ff7287}
+.cell.clearing{background:#fff;transition:background .18s}
+aside{display:grid;gap:16px}
+.card,dialog{background:#151f2d;border:1px solid var(--line);border-radius:16px;padding:20px}
+.turn{border-top:3px solid var(--active)}
+h2{font:bold 23px system-ui;letter-spacing:-.7px;color:var(--active)}
+#count{font-size:14px}
+#tray{grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 12px}
+.slot{display:grid;place-items:center;background:#101924;aspect-ratio:1;border:1px solid var(--line);border-radius:10px;color:var(--dim);min-width:0}
+.slot:disabled{cursor:default}
+.slot.selected,.slot:enabled:hover{border-color:var(--active);background:#203444}
+.piece{gap:2px}
+.block{width:var(--size);height:var(--size);--tone:var(--active);box-shadow:inset 0 -2px #0002}
+#status,.players,#log{color:var(--dim);font-size:14px}
+#status{min-height:40px}
+#again{margin-top:12px;width:100%}
+#regions{font-size:25px;color:white}
+#areas{display:flex;gap:3px;margin:10px 0 18px;height:9px;overflow:hidden;border-radius:5px}
+.players{align-items:start;font-size:13px}
+.players>div{flex:1}
+.players b{display:block;margin-bottom:4px;font-size:16px}
+.players>div:first-child b,.human{color:var(--mint)}
+.players>div:last-child b,.machine{color:var(--orange)}
+.history{padding:2px 6px}
+h3{color:var(--dim)}
+#log{padding:0;margin-top:7px;list-style:none;font-size:13px;font-weight:400}
+li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:7px 0}
+dialog{max-width:min(92%,460px);color:white}
+dialog::backdrop{background:#040912ca}
+dialog button{float:right;font-size:24px}
+p{margin-top:14px;color:#ccd8e5}
+@media(max-width:820px){
+main{max-width:560px;padding:0 6px 20px}
+header{gap:6px;margin-bottom:12px;padding:12px 0}
+header svg{width:23px}h1{font-size:20px}.badge{display:none}
+nav{gap:1px}nav>*,#reset{font-size:12px;padding:6px}
+.layout{grid-template-columns:1fr;gap:12px}
+.arena{width:min(100%,57svh)}
+.arena .strip{margin-bottom:6px}
+.card{padding:12px}
+#tray{max-width:300px;margin:8px auto}
+#status{min-height:0;text-align:center;font-size:13px}
+aside{gap:10px}
+h2{font-size:19px}
+}
+.cell:not(.filled){background:color-mix(in srgb,var(--region) 21%,#101924)}
+.live{padding:15px 20px}
+.live label{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.live b,.live output{font:600 14px ui-monospace,monospace}
+.live b{margin-right:5px;color:var(--mint)}
+.live label[for=connectivity] b{color:#b69af5}
+.live progress{appearance:none;border:0;background:#2c3949;display:block;width:100%;height:6px;border-radius:6px;overflow:hidden;margin:7px 0 0;--ink:var(--mint)}
+.live progress+label{margin-top:14px}
+#connectivity{--ink:#b69af5}
+.live progress::-webkit-progress-bar{background:#2c3949}
+.live progress::-webkit-progress-value{background:var(--ink)}
+.live progress::-moz-progress-bar{background:var(--ink)}
+@media(max-width:820px){
+    .live{padding:10px 12px}
+    .live progress+label{margin-top:8px}
+}
+</style>
 <main>
 <header>
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#51dfbc" d="M1 1h14v14H1zm0 18h14v14H1zm18 0h14v14H19z"/><path fill="#ff9968" d="M19 1h14v14H19z"/></svg>
     <h1>Bloques</h1><span class="badge">Duelo</span>
-    <nav><a href="classic.html">Clásico</a><button id="help">Reglas</button><button id="reset">↻ Reiniciar</button></nav>
+    <nav><a href="?modo=clasico">Clásico</a><button id="help">Reglas</button><button id="reset">↻ Reiniciar</button></nav>
 </header>
 <section class="layout">
     <div class="arena">
@@ -53,9 +147,2076 @@
     <p>Si al terminar el turno del bot ya no existe ninguna terna segura para vos, gana el bot.</p>
 </dialog>
 </main>
-<script src="catalog.js?v=2"></script>
-<script src="solver-worker.js?v=2"></script>
-<script src="duelo.js?v=2.1"></script>
-<script src="partida.js?v=2.1"></script>
+</template>
+
+<template id="clasico">
+<style>
+:root {
+    color-scheme: dark;
+    --bg-color: #101722;
+    --container-bg: #182333;
+    --game-bg: #0c1420;
+    --empty-cell: #253348;
+    --text-color: #edf3fc;
+    --muted: #a8b8cd;
+    --border-color: #344761;
+    --accent: #58a6fa;
+    --valid: #58d6a5;
+    --invalid: #f27676;
+    --flash-color: #f4faff;
+    --piece-cell: clamp(13px, 4.3vw, 22px);
+    --piece-gap: 2px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: clamp(10px, 3vw, 24px);
+    background: radial-gradient(ellipse at top, #21334a 0%, var(--bg-color) 65%);
+    color: var(--text-color);
+    font-family: 'Share Tech Mono', monospace;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.container {
+    width: min(100%, 850px);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(10px, 2vw, 18px);
+    text-align: center;
+}
+
+h1 {
+    margin: 0;
+    color: var(--text-color);
+    font-size: clamp(1.1rem, 4vw, 1.65rem);
+    line-height: 1.25;
+    letter-spacing: .03em;
+}
+
+/* Grilla y marco comparten las mismas dimensiones exteriores. */
+.game-board {
+    width: min(100%, 560px);
+    width: min(100%, 560px, max(300px, calc(100svh - 220px)));
+    aspect-ratio: 1 / 1;
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    gap: clamp(3px, .85vw, 6px);
+    padding: clamp(7px, 1.7vw, 12px);
+    margin: 0;
+    background: var(--game-bg);
+    border: 1px solid var(--border-color);
+    border-radius: clamp(12px, 3vw, 20px);
+    box-shadow: 0 12px 30px #0005, inset 0 1px 1px #ffffff12;
+    touch-action: manipulation;
+}
+
+.cell {
+    min-width: 0;
+    min-height: 0;
+    background: var(--empty-cell);
+    border: 1px solid #ffffff0b;
+    border-radius: clamp(3px, .85vw, 7px);
+    transition: background-color .16s, box-shadow .16s;
+    cursor: pointer;
+}
+
+.cell.preview-valid {
+    box-shadow: inset 0 0 0 2px var(--valid), inset 0 0 0 99px #58d6a54d;
+}
+.cell.preview-invalid {
+    box-shadow: inset 0 0 0 2px var(--invalid), inset 0 0 0 99px #f276764d;
+}
+
+#pieces {
+    width: min(100%, 560px);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: clamp(4px, 1.5vw, 12px);
+    min-height: calc(5 * var(--piece-cell) + 4 * var(--piece-gap) + 16px);
+}
+
+.piece {
+    min-width: 0;
+    padding: 5px 2px;
+    border: 2px solid transparent;
+    border-radius: 11px;
+    background: var(--container-bg);
+    align-content: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color .15s, border-color .15s, transform .15s;
+    touch-action: manipulation;
+}
+.piece-block {
+    border-radius: 3px;
+    box-shadow: inset 0 1px 1px #ffffff35;
+}
+
+@media (hover: hover) {
+    .piece:hover { background: #263a51; }
+}
+.piece.selected {
+    border-color: var(--accent);
+    background: #243c56;
+}
+
+.button {
+    width: min(100%, 560px);
+    min-height: 44px;
+    padding: 12px 16px;
+    background: #345c8c;
+    color: var(--text-color);
+    border: 1px solid #5786bc;
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: bold;
+    touch-action: manipulation;
+}
+.button:hover { background: #406fa3; }
+.button:active { transform: translateY(1px); }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.message {
+    min-height: 1.4em;
+    font-weight: bold;
+    color: var(--invalid);
+    overflow-wrap: anywhere;
+}
+
+@keyframes flashEffect {
+    0% { background-color: var(--flash-color); transform: scale(1.07); z-index: 10; box-shadow: 0 0 16px var(--flash-color); }
+    50% { background-color: var(--flash-color); opacity: .8; }
+    100% { background-color: var(--game-bg); transform: scale(0); opacity: 0; }
+}
+.cell.clearing { animation: flashEffect .4s ease-out forwards; border-color: transparent; }
+
+@media (max-width: 360px) {
+    :root { --piece-cell: 12px; --piece-gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cell, .piece { transition: none; }
+    .cell.clearing { animation: none; }
+}
+
+/* En móvil se prioriza el tablero; en escritorio la consola queda a la izquierda. */
+.game-layout {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "play" "metrics" "logs";
+    gap: clamp(12px, 2.5vw, 22px);
+    align-items: start;
+}
+.play-area {
+    grid-area: play;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(10px, 2vw, 18px);
+}
+.metrics-panel {
+    grid-area: metrics;
+    width: min(100%, 560px);
+    justify-self: center;
+    min-width: 0;
+    padding: 16px;
+    background: var(--container-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+.metrics-panel h2 { font-size: 1.05rem; margin: 0 0 14px; }
+.metric { --meter-color: #58a6fa; display: grid; gap: 7px; }
+.metric-regions { --meter-color: #58d6a5; border-top: 1px solid var(--border-color); margin-top: 17px; padding-top: 17px; }
+.metric h3 { margin: 0; color: var(--muted); font-size: .9rem; font-weight: normal; }
+.metric-line { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.metric-line strong { color: var(--meter-color); font-size: clamp(1.35rem, 4vw, 1.85rem); white-space: nowrap; }
+.metric-delta { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.metric-delta[data-direction="up"] { color: var(--valid); }
+.metric-delta[data-direction="down"] { color: var(--invalid); }
+.metric meter { width: 100%; height: 10px; display: block; accent-color: var(--meter-color); }
+.metric meter::-webkit-meter-bar { border: 0; border-radius: 10px; background: var(--game-bg); }
+.metric meter::-webkit-meter-optimum-value { background: var(--meter-color); border-radius: 10px; }
+.metric meter::-moz-meter-bar { background: var(--meter-color); border-radius: 10px; }
+.metric-detail { margin: 0; color: var(--muted); font-size: .8rem; }
+.region-details { margin: 5px 0 0; display: grid; gap: 6px; font-size: .84rem; }
+.region-details div { display: flex; justify-content: space-between; gap: 8px; }
+.region-details dt { color: var(--muted); }
+.region-details dd { margin: 0; text-align: right; }
+.region-areas { list-style: none; padding: 0; margin: 4px 0 0; color: var(--muted); font-size: .77rem; line-height: 1.5; overflow-wrap: anywhere; }
+.button:disabled { opacity: .55; cursor: wait; }
+@media (min-width: 760px) {
+    .game-layout {
+        grid-template-columns: minmax(220px, 260px) minmax(0, 560px);
+        grid-template-areas: "logs play" "metrics metrics";
+        justify-content: center;
+    }
+}
+@media (min-width: 1100px) {
+    .container { width: min(100%, 1220px); }
+    .game-layout {
+        grid-template-columns: minmax(220px, 1fr) minmax(0, 560px) minmax(220px, 260px);
+        grid-template-areas: "logs play metrics";
+    }
+    .metrics-panel { width: 100%; }
+}
+
+/* Puntuación visible independientemente de la ubicación del panel ATG. */
+.game-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+}
+.score-total {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+.score-total span { color: var(--muted); font-size: .82rem; }
+.score-total strong {
+    color: var(--valid);
+    font-size: clamp(1.25rem, 4vw, 1.85rem);
+    white-space: nowrap;
+}
+.score-breakdown {
+    padding: 0 0 14px;
+    margin-bottom: 15px;
+    border-bottom: 1px solid var(--border-color);
+}
+.score-last { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.score-last h3 { margin: 0; font-size: .9rem; color: var(--muted); font-weight: normal; }
+.score-last strong { color: var(--valid); font-size: 1.15rem; }
+.score-details { margin: 8px 0 0; display: grid; gap: 5px; font-size: .82rem; }
+.score-details div { display: flex; justify-content: space-between; gap: 8px; }
+.score-details dt { color: var(--muted); }
+.score-details dd { margin: 0; text-align: right; white-space: nowrap; }
+
+/* Acciones auxiliares */
+.game-actions {
+    width: min(100%, 560px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+}
+.game-actions .button { width: 100%; padding-inline: 6px; }
+.solver-button { background: #355f4e; border-color: #58a887; }
+.solver-button:hover { background: #40755f; }
+.solver-button span { color: #b5ead2; font-size: .83rem; white-space: nowrap; }
+.solver-status { margin: 0; font-size: .8rem; color: var(--muted); max-width: 560px; }
+.solver-status:empty { display: none; }
+
+/* Consola ATG: ancho independiente del tablero, altura acotada. */
+.solver-log-panel {
+    grid-area: logs;
+    width: min(100%, 560px);
+    justify-self: center;
+    min-width: 0;
+    padding: 12px;
+    text-align: left;
+    background: var(--container-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+.solver-log-panel h2 { margin: 0 0 8px; font-size: .95rem; }
+.solver-logs {
+    background: var(--game-bg);
+    color: #b5ead2;
+    border-radius: 8px;
+    padding: 10px;
+    min-height: 96px;
+    max-height: 240px;
+    overflow: auto;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: .76rem;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.solver-log-line[data-level="WARN"] { color: #f6c453; }
+.solver-log-line[data-level="ERROR"] { color: #f27676; }
+.solver-logs:focus-visible { outline: 2px solid var(--accent); }
+
+@media (min-width: 760px) {
+    .solver-log-panel { width: 100%; }
+    .solver-logs {
+        height: clamp(280px, calc(100svh - 260px), 520px);
+        max-height: none;
+    }
+}
+
+#riskPanel dd { color: #f6c453; font-size: 1rem; font-weight: bold; }
+#riskStatus { margin: 8px 0 5px; font-size: .9rem; }
+#riskPanel[data-lost="true"] :is(dd, #riskStatus) { color: var(--invalid); }
+
+#zen, #zenTopology { background: #373456; border-color: #9385d7; }
+:is(#zen, #zenTopology):is(:hover:not(:disabled), [aria-pressed="true"]) { background: #524780; }
+#zenTopology:disabled { cursor: not-allowed; }
+.zen-active .cell { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .zen-active:not(.zen-green) .cell.preview-valid { box-shadow: none; }
+}
+</style>
+<main class="container">
+        <header class="game-header">
+            <h1>Bloques · Clásico</h1><a href="?modo=duelo" style="color:#58d6a5">Volver al duelo</a>
+            <div class="score-total">
+                <span>Puntaje</span>
+                <strong id="scoreTotal" aria-live="polite">0,00</strong>
+            </div>
+        </header>
+        <div class="game-layout">
+            <section class="play-area" aria-label="Juego">
+                <div id="gameBoard" class="game-board"></div>
+                <div id="pieces" class="pieces"></div>
+                <div class="game-actions">
+                    <button id="generate" class="button">Reiniciar partida</button>
+                    <button id="solver" class="button solver-button" type="button">Solver <span>−50 %</span></button>
+                    <button id="zen" class="button" type="button" aria-pressed="false">ZEN · M02 &gt; 50 % · Sin costo</button>
+                    <button id="zenTopology" class="button" type="button" aria-pressed="false" disabled>ZEN topológico · R = 1 · Sin costo</button>
+                </div>
+                <div id="message" class="message"></div>
+                <p id="solverStatus" class="solver-status" role="status"></p>
+            </section>
+            <aside class="metrics-panel" aria-label="Métricas ATG">
+                <h2>Métricas ATG</h2>
+                <section id="riskPanel" class="score-breakdown" aria-labelledby="riskTitle" hidden>
+                    <div class="score-last"><h3 id="riskTitle">Riesgo de la terna</h3><span class="metric-detail">0–100</span></div>
+                    <dl class="region-details">
+                        <div><dt>M01* · Movilidad</dt><dd id="riskMobility">—</dd></div>
+                        <div><dt>M02* · Conectividad</dt><dd id="riskConnectivity">—</dd></div>
+                    </dl>
+                    <p id="riskStatus" role="status"></p>
+                    <p class="metric-detail">100 indica derrota inevitable. La escala mide la escasez de opciones.</p>
+                </section>
+                <section class="score-breakdown" aria-labelledby="lastScoreTitle">
+                    <div class="score-last"><h3 id="lastScoreTitle">Última jugada</h3><strong id="scoreLast">—</strong></div>
+                    <dl class="score-details">
+                        <div><dt>Colocación</dt><dd id="scorePlacement">—</dd></div>
+                        <div><dt>Bonificación ATG</dt><dd id="scoreBonus">—</dd></div>
+                        <div><dt>Filas / columnas</dt><dd id="scoreLines">—</dd></div>
+                        <div><dt>Último costo Solver</dt><dd id="solverCost">—</dd></div>
+                    </dl>
+                </section>
+                <section class="metric metric-mobility" aria-labelledby="mobilityTitle">
+                    <h3 id="mobilityTitle">M01 · Movilidad</h3>
+                    <div class="metric-line"><strong id="mobilityValue">—</strong><span id="mobilityDelta" class="metric-delta">—</span></div>
+                    <meter id="mobilityBar" min="0" max="100" value="0" aria-label="Movilidad geométrica"></meter>
+                    <p id="mobilityCount" class="metric-detail"></p>
+                </section>
+                <section class="metric metric-regions" aria-labelledby="regionTitle">
+                    <h3 id="regionTitle">M02 · Conectividad</h3>
+                    <div class="metric-line"><strong id="regionValue">—</strong><span id="regionDelta" class="metric-delta">—</span></div>
+                    <meter id="regionBar" min="0" max="100" value="0" aria-label="Conectividad regional"></meter>
+                    <dl class="region-details">
+                        <div><dt>Casillas libres</dt><dd id="freeCount">—</dd></div>
+                        <div><dt>Regiones libres</dt><dd id="regionCount">—</dd></div>
+                    </dl>
+                    <ul id="regionAreas" class="region-areas" aria-label="Área y puntos individuales por región"></ul>
+                </section>
+            </aside>
+            <section class="solver-log-panel" aria-labelledby="solverLogTitle">
+                <h2 id="solverLogTitle">Registro del Solver ATG</h2>
+                <div id="solverLogs" class="solver-logs" role="log" aria-label="Registro de búsqueda" aria-live="off" tabindex="0"></div>
+            </section>
+        </div>
+    </main>
+</template>
+
+<script id="catalogo">
+// Catálogo compartido por el duelo y el modo clásico.
+function blockCatalog(neonColors) {
+    return [
+        // BÁSICOS - Amarillo Neon
+        { shape: [[1]], color: neonColors.yellow }, // 1x1
+        { shape: [[1, 1]], color: neonColors.yellow }, // 1x2 H
+        { shape: [[1], [1]], color: neonColors.yellow }, // 1x2 V
+        // INTERMEDIOS - Azul Neon
+        { shape: [[1, 1, 1]], color: neonColors.blue }, // 1x3 H
+        { shape: [[1], [1], [1]], color: neonColors.blue }, // 1x3 V
+        { shape: [[1, 0], [1, 1]], color: neonColors.blue }, // L 2x2
+        { shape: [[0, 1], [1, 1]], color: neonColors.blue }, // L Rotada 1
+        { shape: [[1, 1], [0, 1]], color: neonColors.blue }, // L Rotada 2
+        { shape: [[1, 1], [1, 0]], color: neonColors.blue }, // L Rotada 3
+        // CLÁSICOS - Rojo Neon
+        { shape: [[1, 1, 1, 1]], color: neonColors.red }, // 1x4 H
+        { shape: [[1], [1], [1], [1]], color: neonColors.red }, // 1x4 V
+        // Extra variedad
+        { shape: [[1, 1], [1, 1]], color: neonColors.green }, // 2x2
+        { shape: [[1, 1, 1], [0, 1, 0]], color: neonColors.purple }, // T
+        { shape: [[0, 1, 0], [1, 1, 1]], color: neonColors.purple }, // T Invertida
+        // DIFÍCILES
+        { shape: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], color: neonColors.red }, // 3x3
+        { shape: [[1, 1, 0], [0, 1, 1]], color: neonColors.red }, // Z
+        { shape: [[0, 1, 1], [1, 1, 0]], color: neonColors.red }, // S
+        // 21 orientaciones adicionales (catálogo de 38 piezas)
+        { shape: [[1,1,1,1,1]], color: neonColors.orange }, // Barra de cinco
+        { shape: [[1],[1],[1],[1],[1]], color: neonColors.orange }, // Barra de cinco vertical
+        { shape: [[1,1,1],[1,1,1]], color: neonColors.teal }, // Rectángulo 3x2
+        { shape: [[1,1],[1,1],[1,1]], color: neonColors.teal }, // Rectángulo 2x3
+        { shape: [[1,0,0],[1,0,0],[1,1,1]], color: neonColors.orange }, // Esquina grande 1
+        { shape: [[1,1,1],[1,0,0],[1,0,0]], color: neonColors.orange }, // Esquina grande 2
+        { shape: [[1,1,1],[0,0,1],[0,0,1]], color: neonColors.orange }, // Esquina grande 3
+        { shape: [[0,0,1],[0,0,1],[1,1,1]], color: neonColors.orange }, // Esquina grande 4
+        { shape: [[1,0],[1,0],[1,1]], color: neonColors.blue }, // L 1
+        { shape: [[1,1,1],[1,0,0]], color: neonColors.blue }, // L 2
+        { shape: [[1,1],[0,1],[0,1]], color: neonColors.blue }, // L 3
+        { shape: [[0,0,1],[1,1,1]], color: neonColors.blue }, // L 4
+        { shape: [[0,1],[0,1],[1,1]], color: neonColors.pink }, // J 1
+        { shape: [[1,1,1],[0,0,1]], color: neonColors.pink }, // J 2
+        { shape: [[1,1],[1,0],[1,0]], color: neonColors.pink }, // J 3
+        { shape: [[1,0,0],[1,1,1]], color: neonColors.pink }, // J 4
+        { shape: [[1,0],[1,1],[1,0]], color: neonColors.purple }, // T vertical derecha
+        { shape: [[0,1],[1,1],[0,1]], color: neonColors.purple }, // T vertical izquierda
+        { shape: [[1,0],[1,1],[0,1]], color: neonColors.red }, // S vertical
+        { shape: [[0,1],[1,1],[1,0]], color: neonColors.red }, // Z vertical
+        { shape: [[0,1,0],[1,1,1],[0,1,0]], color: neonColors.green }, // Cruz
+    ];
+}
+</script>
+
+<script id="motor">
+// ATG-DMS v1.77: búsqueda exacta de estados (tablero de 64 bits, multiconjunto).
+// El trabajador no toca el DOM ni cambia la puntuación.
+'use strict';
+
+const FULL = (1n << 64n) - 1n;
+const ROWS = Array.from({length: 8}, (_, r) => 255n << BigInt(8*r));
+const COLS = Array.from({length: 8}, (_, c) =>
+    Array.from({length: 8}, (_, r) => 1n << BigInt(8*r+c)).reduce((a,b) => a|b, 0n));
+const LINES = [...ROWS, ...COLS];
+const shapeKey = shape => shape.map(row => row.join('')).join('/');
+const percent = q => (100*q.num/q.den).toFixed(8) + '%';
+
+function clear(board) {
+    let removed = 0n;
+    for (const mask of LINES) if ((board & mask) === mask) removed |= mask;
+    return board & ~removed;
+}
+
+function popcount(x) {
+    let n = 0;
+    while (x) { x &= x - 1n; n++; }
+    return n;
+}
+
+function makeCatalog(shapes) {
+    const positions = shapes.map(shape => {
+        const result = [];
+        for (let row = 0; row <= 8-shape.length; row++) {
+            for (let col = 0; col <= 8-shape[0].length; col++) {
+                let mask = 0n;
+                shape.forEach((line, r) => line.forEach((value, c) => {
+                    if (value) mask |= 1n << BigInt(8*(row+r)+col+c);
+                }));
+                result.push({row, col, mask, lo: Number(mask & 0xffffffffn)|0, hi: Number(mask >> 32n)|0});
+            }
+        }
+        return result;
+    });
+    return {positions, all: positions.flat(), ids: new Map(shapes.map((s,i) => [shapeKey(s),i]))};
+}
+
+function connectivity(board, components) {
+    const free = FULL ^ board;
+    let todo = free, regions = 0;
+    while (todo) {
+        regions++;
+        let component = todo & -todo;
+        while (true) {
+            const expanded = component | ((((component & ~COLS[0]) >> 1n) |
+                ((component & ~COLS[7]) << 1n) | (component >> 8n) | (component << 8n)) & todo);
+            if (expanded === component) break;
+            component = expanded;
+        }
+        components?.push(component);
+        todo ^= component;
+    }
+    const count = popcount(free);
+    return {num: count, den: 64*(regions || 1), free: count, regions};
+}
+
+function evaluate(board, anchors) {
+    // La conversión a dos mitades de 32 bits acelera las 1633 pruebas de colisión.
+    const lo = Number(board & 0xffffffffn)|0, hi = Number(board >> 32n)|0;
+    let mobility = 0;
+    for (const a of anchors) if (!(lo & a.lo) && !(hi & a.hi)) mobility++;
+    const {free: count, regions} = connectivity(board);
+    const r = regions || 1;
+    // Q=(M01+M02)/2. Productos cruzados enteros por debajo de 2^53.
+    return {num: mobility*64*r + count*anchors.length, den: 2*anchors.length*64*r,
+        placements: mobility, free: count, regions};
+}
+
+function optimize({board, catalog, pending, zen = false, topology = false}, emit = () => {}) {
+    const start = performance.now();
+    const {positions, all, ids} = makeCatalog(catalog);
+    if (ids.size !== 38 || all.length !== 1633) throw new Error('Catálogo ATG inválido');
+    let initial = 0n;
+    board.forEach((line,r) => line.forEach((value,c) => {
+        if (value) initial |= 1n << BigInt(8*r+c);
+    }));
+    const pieces = pending.map(({index,shape}) => {
+        const type = ids.get(shapeKey(shape));
+        if (type === undefined) throw new Error('Pieza desconocida');
+        return {index,type};
+    }).sort((a,b) => a.type-b.type || a.index-b.index);
+    const seen = new Set();
+    let calls = 0, hits = 0, terminals = 0, improvements = 0;
+    let best = null, bestPath = null, lastProgress = start;
+    const elapsed = () => (performance.now()-start)/1000;
+    const stats = () => ({calls, states:seen.size, hits, terminals, improvements, seconds:elapsed()});
+    const tick = () => {
+        if (performance.now()-lastProgress >= 1000) {
+            lastProgress = performance.now();
+            emit('progress', {stats:stats(), best});
+        }
+    };
+    // En modo topológico se prueban profundidades crecientes dentro de la mano.
+    let depth = pieces.length;
+    function visit(state, remaining, path) {
+        calls++;
+        if ((calls & 255) === 0) tick();
+        const key = state.toString(16) + ':' + remaining.map(p => p.type).join(',');
+        if (seen.has(key)) { hits++; return false; }
+        seen.add(key);
+        if (path.length === depth) {
+            if (topology) {
+                terminals++;
+                const {regions} = connectivity(state);
+                if (regions === 0) return false;
+                // Si no hay solución corta, minimizar R al completar la mano.
+                if (regions === 1 || (depth === pieces.length && (!best || regions < best.regions))) {
+                    best = {regions};
+                    bestPath = path.slice();
+                    improvements++;
+                }
+                return regions === 1;
+            }
+            terminals++;
+            const q = zen ? connectivity(state) : evaluate(state, all);
+            if (!best || q.num*best.den > best.num*q.den) {
+                best = q; bestPath = path.slice(); improvements++;
+                emit('improvement', {best, stats:stats()});
+            }
+            // 100% es una cota universal: no se requiere explorar el resto.
+            return best.num === best.den;
+        }
+        for (let k=0; k<remaining.length; k++) {
+            const p = remaining[k];
+            if (k && remaining[k-1].type === p.type) continue;
+            const rest = remaining.filter((_,i) => i!==k);
+            for (const {row,col,mask} of positions[p.type]) {
+                if (state & mask) continue;
+                if (visit(clear(state|mask), rest, [...path,{index:p.index,row,col}])) return true;
+            }
+        }
+        return false;
+    }
+    if (topology) {
+        if (connectivity(initial).regions <= 1) return {plan:[], stats:stats(), proof:'inactive'};
+        for (depth = 1; depth <= pieces.length; depth++) {
+            seen.clear();
+            if (visit(initial,pieces,[])) break;
+        }
+        return {plan:bestPath, best, stats:stats(), proof:best?.regions === 1 ? 'R=1' : 'agotamiento'};
+    }
+    const boundReached = visit(initial,pieces,[]);
+    return {plan:bestPath, best, stats:stats(), proof:boundReached?'cota100':'agotamiento'};
+}
+
+if (typeof importScripts === 'function') self.onmessage = event => {
+    try {
+        const result = optimize(event.data, (type,payload) => self.postMessage({type,...payload}));
+        self.postMessage({type:'result',...result});
+    } catch (error) {
+        self.postMessage({type:'error',message:error.message});
+    }
+};
+if (typeof module !== 'undefined') module.exports = {optimize, evaluate, makeCatalog, clear, percent};
+</script>
+
+<script id="reglas-duelo">
+// Los índices de la mano corresponden al catálogo clásico. El índice 0 es 1×1.
+const shapes = blockCatalog({}).map(piece => piece.shape);
+const catalog = makeCatalog(shapes);
+var anchors = catalog.positions;
+
+function initialBoard(random = Math.random) {
+    // Elegir forma y luego anclaje. Si una forma no cabe, probar otra sin repetirla.
+    for (;;) {
+        let board = 0n;
+        for (let step=0; step<64; step++) {
+            const candidates = anchors.slice();
+            let legal;
+            do {
+                const index = Math.floor(random()*candidates.length);
+                const [positions] = candidates.splice(index,1);
+                legal = positions.filter(p=>!(board & p.mask));
+            } while (!legal.length && candidates.length);
+            if (!legal.length) break;
+            const placement = legal[Math.floor(random()*legal.length)];
+            board = clear(board | placement.mask);
+            if (connectivity(board).regions >= 2) {
+                if (canSurvive(board)) return board;
+                break; // Descartar la apertura si no tiene ninguna terna segura.
+            }
+        }
+    }
+}
+
+function duelMetrics(board) {
+    const {placements,free,regions} = evaluate(board,catalog.all);
+    const total = catalog.all.length;
+    return {placements,total,m01:100*placements/total,m02:regions ? 100*free/(64*regions) : 0};
+}
+
+function resolveMove(board, mask, human) {
+    const filled = board | mask;
+    const after = clear(filled);
+    const beforeR = connectivity(board).regions;
+    const afterR = connectivity(after).regions;
+    const loss = human ? (filled !== after ? 'line' : null) : (afterR > beforeR ? 'split' : null);
+    return {board:after, erased:filled ^ after, beforeR, afterR, loss};
+}
+
+function movesLeft(board, hand) {
+    return hand.some(id => id !== null && anchors[id].some(p => !(p.mask & board)));
+}
+
+// Sin borrados, cualquier terna segura contiene tres celdas seguras conjuntamente.
+// Basta probar combinaciones de tres monominos, sin límite de intentos.
+function canSurvive(board, start=0, need=3) {
+    for (let i=start; i<=64-need; i++) {
+        const mask = anchors[0][i].mask;
+        if (mask & board) continue;
+        const next = board | mask;
+        if (clear(next) !== next) continue;
+        if (need === 1 || canSurvive(next,i+1,need-1)) return true;
+    }
+    return false;
+}
+
+// En el reparto del bot no se restringe R. En su planificación sí, paso a paso.
+function search(board, hand, human, optimizeR=false) {
+    const seen = new Set();
+    let best = null, minimum = Infinity;
+    function visit(state, slots, path, regions) {
+        if (!slots.length) {
+            if (regions < minimum) {
+                minimum = regions;
+                best = path.slice();
+            }
+            return !optimizeR || minimum === 1;
+        }
+        const key = state.toString(16)+'/'+slots.map(i=>hand[i]).join(',');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        const used = new Set();
+        for (const slot of slots) {
+            const id = hand[slot];
+            if (used.has(id)) continue;
+            used.add(id);
+            const rest = slots.filter(i=>i!==slot);
+            for (const {mask} of anchors[id]) {
+                if (state & mask) continue;
+                const filled = state | mask;
+                const next = clear(filled);
+                if (human && filled !== next) continue;
+                const r = optimizeR ? connectivity(next).regions : regions;
+                if (optimizeR && r > regions) continue;
+                path.push({slot,mask});
+                if (visit(next,rest,path,r)) return true;
+                path.pop();
+            }
+        }
+        return false;
+    }
+    visit(board,[0,1,2],[],connectivity(board).regions);
+    return best;
+}
+
+function deal(board,human) {
+    if (human && !canSurvive(board)) return null;
+    for (let i=0;i<=50;i++) {
+        const hand = i===50 ? [0,0,0] : Array.from({length:3},()=>Math.floor(Math.random()*shapes.length));
+        const plan = search(board,hand,human);
+        if (plan) return {hand,plan};
+    }
+    throw Error('No hay terna geométrica');
+}
+
+function botPlan(board,hand,geometricPlan) {
+    // Si toda ruta pierde, ejecutar una ruta legal hasta la primera infracción.
+    return search(board,hand,false,true) || geometricPlan || search(board,hand,false);
+}
+</script>
+
+<script id="partida-duelo">
+function iniciarDuelo() {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
+    const tiles = [];
+    const colors = ['#788bab','#51dfbc','#ff9968'];
+    const palette = ['#81a9fa','#c099f6','#f4bc68','#78d4cb','#de86aa'];
+    let game;
+
+    function log(actor,text) {
+        const row = document.createElement('li');
+        const name = document.createElement('b');
+        name.textContent = actor;
+        name.className = actor === 'Vos' ? 'human' : actor === 'Bot' ? 'machine' : '';
+        row.append(name,text);
+        $('log').prepend(row);
+        if ($('log').children.length > 4) $('log').lastChild.remove();
+    }
+
+    const duelPercent = new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    function renderMetrics(board) {
+        const {placements,total,m01,m02} = duelMetrics(board);
+        $('mobility').title = placements+' de '+total+' colocaciones posibles';
+        $('mobility').value = m01;
+        $('connectivity').value = m02;
+        $('m01').textContent = duelPercent.format(m01)+' %';
+        $('m02').textContent = duelPercent.format(m02)+' %';
+    }
+
+    function render() {
+        const g = game;
+        const components = [];
+        const {regions,free} = connectivity(g.board,components);
+        document.body.classList.toggle('bot',g.finished ? !g.won : !g.human);
+        $('turn').textContent = g.finished ? (g.won ? '¡Ganaste!' : 'Ganó el bot') : g.human ? 'Tu turno' : 'Turno del bot';
+        $('count').textContent = g.hand.filter(id=>id===null).length+' / 3';
+        $('round').textContent = 'Ronda '+String(g.round).padStart(2,'0');
+        $('free').textContent = free+' de 64 libres';
+        $('regions').textContent = regions;
+        // Durante la animación de borrado se conserva la última posición resuelta.
+        if (!g.busy) renderMetrics(g.board);
+        $('again').hidden = !g.finished;
+        $('areas').replaceChildren();
+        for (let i=0;i<regions;i++) {
+            const bar = document.createElement('span');
+            const area = popcount(components[i]);
+            bar.style.cssText = 'flex:'+area+';background:'+palette[i%palette.length];
+            bar.title = 'Región '+(i+1)+' · '+area+' libres';
+            $('areas').append(bar);
+        }
+        tiles.forEach((tile,i)=>{
+            const tone = g.owners[i];
+            tile.className = tone==null ? 'cell' : 'cell filled';
+            tile.style.setProperty('--tone',colors[tone] || 'transparent');
+            const region = components.findIndex(mask=>mask & (1n<<BigInt(i)));
+            tile.style.setProperty('--region',palette[region%palette.length] || 'transparent');
+            tile.disabled = g.finished || !g.human || g.busy;
+            tile.setAttribute('aria-label',String.fromCharCode(65+i%8)+(1+(i>>3))+(tone==null?' libre, región '+(region+1):' ocupada'));
+        });
+        $('tray').replaceChildren();
+        g.hand.forEach((id,slot)=>{
+            const btn = document.createElement('button');
+            btn.className = 'slot'+(slot===g.selected?' selected':'');
+            btn.disabled = id===null || !g.human || g.busy || g.finished;
+            btn.setAttribute('aria-pressed',String(slot===g.selected));
+            if (id===null) btn.textContent = '✓';
+            else {
+                const shape = shapes[id];
+                const piece = document.createElement('span');
+                piece.className = 'piece';
+                const width = shape[0].length;
+                piece.style.gridTemplateColumns = 'repeat('+width+',1fr)';
+                piece.style.setProperty('--size','min(3.2vw,'+Math.min(17,Math.floor(68/Math.max(width,shape.length))-2)+'px)');
+                btn.setAttribute('aria-label','Pieza '+(slot+1)+' · '+shape.map(row=>row.join('')).join(' / '));
+                for (const filled of shape.flat()) {
+                    const square = document.createElement('i');
+                    if (filled) square.className = 'block';
+                    piece.append(square);
+                }
+                btn.append(piece);
+            }
+            btn.onclick = ()=>{
+                g.selected = g.selected===slot ? null : slot;
+                $('status').textContent = g.selected===null ? 'Elegí una pieza.' : 'Marcá la esquina superior izquierda de la pieza en el tablero.';
+                render();
+                $('tray').children[slot].focus({preventScroll:true});
+            };
+            $('tray').append(btn);
+        });
+    }
+
+    function preview(mask,bad=false) {
+        tiles.forEach((tile,i)=>{
+            const marked = Boolean(mask & (1n<<BigInt(i)));
+            tile.classList.toggle('ghost',marked);
+            tile.classList.toggle('bad',marked && bad);
+        });
+    }
+
+    function target(i) {
+        if (game.selected===null || !game.human || game.busy || game.finished) return;
+        return anchors[game.hand[game.selected]].find(p=>p.row===(i>>3) && p.col===i%8);
+    }
+
+    function finish(won,reason) {
+        game.finished = true;
+        game.won = won;
+        game.selected = null;
+        $('status').textContent = reason;
+        render();
+    }
+
+    async function play(g,{slot,mask}) {
+        const result = resolveMove(g.board,mask,g.human);
+        g.busy = true;
+        g.hand[slot] = null;
+        g.selected = null;
+        g.board |= mask;
+        tiles.forEach((_,i)=>{ if(mask & (1n<<BigInt(i))) g.owners[i] = g.human ? 1 : 2; });
+        if (result.erased) {
+            render();
+            tiles.forEach((tile,i)=>{if(result.erased & (1n<<BigInt(i))) tile.classList.add('clearing');});
+            await pause(350);
+            if (g!==game) return false;
+            g.owners.forEach((_,i)=>{if(result.erased & (1n<<BigInt(i))) g.owners[i]=null;});
+        }
+        g.board = result.board;
+        g.busy = false;
+        log(g.human?'Vos':'Bot',(result.erased?'Borrado · ':'')+'R '+result.beforeR+' → '+result.afterR);
+        if (result.loss==='line') return finish(false,'Completaste una fila o columna.');
+        if (result.loss==='split') return finish(true,'El bot aumentó las regiones de '+result.beforeR+' a '+result.afterR+'.');
+        if (g.human && g.hand.some(id=>id!==null) && !movesLeft(g.board,g.hand))
+            return finish(false,'Ninguna de tus piezas restantes entra en el tablero.');
+        render();
+        return true;
+    }
+
+    async function humanMove(i) {
+        const g = game;
+        if (!g.human || g.busy || g.finished) return;
+        const p = target(i);
+        if (!p || (p.mask & g.board)) {
+            $('status').textContent = g.selected===null ? 'Elegí primero una pieza.' : 'Ahí no entra. Probá otra posición.';
+            return;
+        }
+        if (!await play(g,{slot:g.selected,mask:p.mask}) || g!==game) return;
+        if (g.hand.some(id=>id!==null)) {
+            $('status').textContent = 'Elegí otra pieza. Evitá completar líneas.';
+            return;
+        }
+        g.human = false;
+        const {hand,plan} = deal(g.board,false);
+        g.hand = hand;
+        $('status').textContent = 'El bot busca cómo reducir las regiones.';
+        render();
+        await pause(240);
+        if (g!==game) return;
+        const route = botPlan(g.board,hand,plan);
+        for (const step of route) {
+            g.selected = step.slot;
+            $('status').textContent = 'El bot está colocando una pieza.';
+            render();
+            for (let phase=0;phase<6;phase++) {
+                preview(phase%2 ? 0n : step.mask);
+                await pause(150);
+                if (g!==game) return;
+            }
+            if (!await play(g,step) || g!==game) return;
+            if (g.hand.some(id=>id!==null)) {
+                await pause(330);
+                if (g!==game) return;
+            }
+        }
+        const next = deal(g.board,true);
+        if (!next) return finish(false,'El bot no dejó ninguna terna que puedas colocar sin borrar líneas.');
+        g.round++;
+        g.human = true;
+        g.hand = next.hand;
+        $('status').textContent = 'Elegí una pieza. Hay una secuencia segura.';
+        render();
+    }
+
+    function start() {
+        const board = initialBoard();
+        game = {board,round:1,human:true,selected:null,hand:deal(board,true).hand,
+            owners:tiles.map((_,i)=>board & (1n<<BigInt(i)) ? 0 : null)};
+        $('log').replaceChildren();
+        log('Inicio',connectivity(board).regions+' regiones');
+        $('status').textContent = 'Elegí una pieza y marcá dónde colocarla.';
+        render();
+    }
+
+    for (let i=0;i<64;i++) {
+        const tile = document.createElement('button');
+        tile.onmouseenter = ()=>{
+            const p = target(i);
+            if (p) preview(p.mask,Boolean(p.mask & game.board));
+            else if(game.human && !game.busy) preview(0n);
+        };
+        tile.onclick = ()=>humanMove(i);
+        tiles.push(tile);
+        $('board').append(tile);
+    }
+    $('board').onmouseleave = ()=>{if(game.human) preview(0n);};
+    $('reset').onclick = $('again').onclick = start;
+    $('help').onclick = ()=>$('rules').showModal();
+    start();
+}
+</script>
+
+<script id="partida-clasica">
+function iniciarClasico() {
+    const boardSize = 8;
+    let board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
+
+    const neonColors = {
+        yellow: '#f6c453',
+        blue: '#58a6fa',
+        red: '#f27676',
+        green: '#58d6a5',
+        purple: '#b69af5',
+        orange: '#f7a65d',
+        teal: '#42c9cf',
+        pink: '#ec87bb',
+        previewValid: 'rgba(88, 214, 165, 0.35)',
+        previewInvalid: 'rgba(242, 118, 118, 0.35)'
+    };
+
+    // 1. Estado Global para la selección
+    let selectedPieceIndex = null;
+    let currentPieces = [];
+    let isGameOver = false;
+
+    // --- SET DE PIEZAS ESTÁNDAR (Integrado) ---
+    const pieces = blockCatalog(neonColors);
+
+    const gameBoard = document.getElementById('gameBoard');
+    const piecesDiv = document.getElementById('pieces');
+    const generateButton = document.getElementById('generate');
+    const zenButton = document.getElementById('zen');
+    const topologyButton = document.getElementById('zenTopology');
+    let zen = null;
+    const solverButton = document.getElementById('solver');
+    const solverStatus = document.getElementById('solverStatus');
+    const solverLogs = document.getElementById('solverLogs');
+    const messageDiv = document.getElementById('message');
+
+    function invariant(condition, message) {
+        if (!condition) {
+            throw new Error(message);
+        }
+    }
+
+    function validatePieces(piecesToValidate) {
+        invariant(Array.isArray(piecesToValidate) && piecesToValidate.length > 0, 'No hay piezas definidas.');
+        piecesToValidate.forEach((piece, index) => {
+            invariant(Array.isArray(piece.shape) && piece.shape.length > 0, `Pieza inválida en índice ${index}.`);
+            const rowLength = piece.shape[0].length;
+            invariant(rowLength > 0, `Pieza sin columnas en índice ${index}.`);
+            piece.shape.forEach(row => {
+                invariant(Array.isArray(row) && row.length === rowLength, `Forma irregular en índice ${index}.`);
+                row.forEach(value => {
+                    invariant(value === 0 || value === 1, `Valor inválido en pieza ${index}.`);
+                });
+            });
+            invariant(typeof piece.color === 'string' && piece.color.trim() !== '', `Color inválido en pieza ${index}.`);
+        });
+    }
+
+    invariant(Number.isInteger(boardSize) && boardSize > 0, 'El tamaño del tablero debe ser un entero positivo.');
+    invariant(gameBoard, 'No se encontró el tablero (#gameBoard).');
+    invariant(piecesDiv, 'No se encontró el contenedor de piezas (#pieces).');
+    invariant(generateButton, 'No se encontró el botón de generación (#generate).');
+    invariant(messageDiv, 'No se encontró el contenedor de mensajes (#message).');
+    validatePieces(pieces);
+    invariant(pieces.length === 38, 'El catálogo debe contener 38 piezas.');
+    invariant(new Set(pieces.map(piece => JSON.stringify(piece.shape))).size === 38, 'El catálogo contiene piezas duplicadas.');
+
+    // --- DESCRIPTORES ATG (M01 / M02): tablero estabilizado ---
+    const metricIds = ['mobilityValue', 'mobilityBar', 'mobilityCount', 'mobilityDelta',
+        'regionValue', 'regionBar', 'regionDelta', 'freeCount', 'regionCount', 'regionAreas'];
+    const metricUI = Object.fromEntries(metricIds.map(id => [id, document.getElementById(id)]));
+    let previousMetrics = null;
+    let scoreCents = 0;
+    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines', 'solverCost']
+        .map(id => [id, document.getElementById(id)]));
+    let isTransitioning = false;
+    let isSolving = false;
+    const SOLVER_STEP_MS = 2000;
+
+    // Anclajes posibles en un tablero vacío, derivados del catálogo vigente.
+    const maxMobility = pieces.reduce((sum, piece) =>
+        sum + (boardSize - piece.shape.length + 1) * (boardSize - piece.shape[0].length + 1), 0);
+
+    function calculateMetrics(boardState) {
+        let placements = 0;
+        for (const piece of pieces) {
+            for (let r = 0; r <= boardSize - piece.shape.length; r++) {
+                for (let c = 0; c <= boardSize - piece.shape[0].length; c++) {
+                    if (canPlaceOnBoard(boardState, piece, r, c)) placements++;
+                }
+            }
+        }
+
+        const mobility = 100 * placements / maxMobility;
+        return {placements, mobility, ...measureRegions(boardState)};
+    }
+
+    function measureRegions(boardState) {
+        // Componentes conexas de casillas libres: exclusivamente 4 vecinos.
+        const seen = Array.from({length: boardSize}, () => Array(boardSize).fill(false));
+        const areas = [];
+        const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let r = 0; r < boardSize; r++) {
+            for (let c = 0; c < boardSize; c++) {
+                if (seen[r][c] || boardState[r][c] !== null) continue;
+                const stack = [[r, c]];
+                seen[r][c] = true;
+                let area = 0;
+                while (stack.length) {
+                    const [y, x] = stack.pop();
+                    area++;
+                    for (const [dy, dx] of neighbors) {
+                        const ny = y + dy, nx = x + dx;
+                        if (ny < 0 || nx < 0 || ny >= boardSize || nx >= boardSize ||
+                            seen[ny][nx] || boardState[ny][nx] !== null) continue;
+                        seen[ny][nx] = true;
+                        stack.push([ny, nx]);
+                    }
+                }
+                areas.push(area);
+            }
+        }
+        areas.sort((a, b) => b - a);
+        const free = areas.reduce((sum, area) => sum + area, 0);
+        const regions = areas.length;
+        const connectivity = regions ? 100 * free / (boardSize ** 2 * regions) : 0;
+        return {connectivity, free, regions, areas};
+    }
+
+    // Índices de escasez de opciones para completar la terna, independientes del puntaje.
+    function calculateRisk(boardState, hand) {
+        const pending = hand.filter(piece => !piece.played);
+        if (!pending.length) return null;
+        // measureRegions considera libres las casillas null. Solo marcamos la unión
+        // de las huellas de jugadas que dejan al menos una solución completa.
+        const coverage = Array.from({length: boardSize}, () => Array(boardSize).fill(false));
+        let capacity = 0, legal = 0, safe = 0;
+        for (const [index, piece] of pending.entries()) {
+            const rest = pending.filter((_, i) => i !== index);
+            const rows = boardSize + 1 - piece.shape.length;
+            const cols = boardSize + 1 - piece.shape[0].length;
+            capacity += rows * cols;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!canPlaceOnBoard(boardState, piece, r, c)) continue;
+                    legal++;
+                    if (rest.length && !isPieceSetSolvable(placeAndClearOnBoard(boardState, piece, r, c), rest)) continue;
+                    safe++;
+                    piece.shape.forEach((row, y) => row.forEach((cell, x) => {
+                        if (cell) coverage[r + y][c + x] = null;
+                    }));
+                }
+            }
+        }
+        return {legal, safe, mobility: 100 - 100 * safe / capacity,
+            connectivity: 100 - measureRegions(coverage).connectivity};
+    }
+
+    function updateRisk() {
+        const risk = calculateRisk(board, currentPieces);
+        const panel = document.getElementById('riskPanel');
+        panel.hidden = !risk;
+        if (!risk) return;
+        panel.dataset.lost = String(!risk.safe);
+        document.getElementById('riskMobility').textContent = metricFormat.format(risk.mobility);
+        document.getElementById('riskConnectivity').textContent = metricFormat.format(risk.connectivity);
+        document.getElementById('riskStatus').textContent = !risk.legal ? 'Sin jugadas legales' :
+            !risk.safe ? 'Derrota inevitable' : 'Colocaciones con solución · ' + risk.safe + ' de ' + risk.legal;
+    }
+
+    const metricFormat = new Intl.NumberFormat('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const metricInt = new Intl.NumberFormat('es-AR');
+    function showDelta(element, delta) {
+        if (delta === null) {
+            element.textContent = '—';
+            element.dataset.direction = 'flat';
+            return;
+        }
+        const rounded = Math.round(delta * 100) / 100;
+        element.textContent = (rounded > 0 ? '+' : '') + metricFormat.format(rounded || 0) + ' pp';
+        element.dataset.direction = rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat';
+    }
+
+    // --- PUNTAJE ATG V1.75 ---
+    // Las métricas se almacenan en porcentaje; convertir a fracciones 0..1.
+    // Pesos iguales: 100 * L * (0.5 * M * deltaM + 0.5 * C * deltaC).
+    function scoreMove(before, after, cleared) {
+        const lines = cleared.rows + cleared.cols;
+        const m = after.mobility / 100;
+        const c = after.connectivity / 100;
+        const dm = (after.mobility - before.mobility) / 100;
+        const dc = (after.connectivity - before.connectivity) / 100;
+        const rawBonus = 50 * lines * (m * dm + c * dc);
+        // Centésimas enteras: el total coincide con la suma de los puntos mostrados.
+        const bonusCents = Math.round(100 * Math.max(0, rawBonus));
+        return {placementCents: 100, bonusCents, totalCents: 100 + bonusCents,
+            rows: cleared.rows, cols: cleared.cols, rawBonus};
+    }
+
+    function renderScore(move = null) {
+        scoreUI.scoreTotal.textContent = metricFormat.format(scoreCents / 100);
+        scoreUI.scoreLast.textContent = move ? '+' + metricFormat.format(move.totalCents / 100) : '—';
+        scoreUI.scorePlacement.textContent = move ? '+' + metricFormat.format(move.placementCents / 100) : '—';
+        scoreUI.scoreBonus.textContent = move ? '+' + metricFormat.format(move.bonusCents / 100) : '—';
+        scoreUI.scoreLines.textContent = move ? move.rows + ' F / ' + move.cols + ' C' : '—';
+    }
+
+    function applyScore(before, after, cleared) {
+        const move = scoreMove(before, after, cleared);
+        scoreCents += move.totalCents;
+        renderScore(move);
+    }
+
+    function resetScore() {
+        scoreCents = 0;
+        scoreUI.solverCost.textContent = '—';
+        renderScore();
+    }
+
+    function updateMetrics(reset = false) {
+        const m = calculateMetrics(board);
+        const prev = reset ? null : previousMetrics;
+        metricUI.mobilityValue.textContent = metricFormat.format(m.mobility) + ' %';
+        metricUI.mobilityBar.value = m.mobility;
+        metricUI.mobilityCount.textContent = metricInt.format(m.placements) + ' / ' + metricInt.format(maxMobility) + ' colocaciones';
+        showDelta(metricUI.mobilityDelta, prev ? m.mobility - prev.mobility : null);
+        metricUI.regionValue.textContent = metricFormat.format(m.connectivity) + ' %';
+        metricUI.regionBar.value = m.connectivity;
+        showDelta(metricUI.regionDelta, prev ? m.connectivity - prev.connectivity : null);
+        metricUI.freeCount.textContent = m.free + ' / ' + boardSize ** 2;
+        metricUI.regionCount.textContent = m.regions;
+        // Agrupar regiones de igual área, mostrando su puntaje individual.
+        metricUI.regionAreas.replaceChildren();
+        const groups = new Map();
+        for (const area of m.areas) groups.set(area, (groups.get(area) || 0) + 1);
+        for (const [area, count] of groups) {
+            const item = document.createElement('li');
+            const points = 100 * area / (boardSize ** 2 * m.regions);
+            item.textContent = count + ' × ' + area + (area === 1 ? ' casilla' : ' casillas') +
+                ' · ' + metricFormat.format(points) + ' pts c/u';
+            metricUI.regionAreas.appendChild(item);
+        }
+        if (!m.regions) {
+            const item = document.createElement('li');
+            item.textContent = 'Sin regiones libres';
+            metricUI.regionAreas.appendChild(item);
+        }
+        previousMetrics = m;
+        return m;
+    }
+
+    function updateActionButtons() {
+        const busy = isTransitioning || isSolving || isGameOver;
+        const standard = zen?.topology === false;
+        const topological = Boolean(zen?.topology);
+        zenButton.disabled = !standard && busy;
+        zenButton.textContent = standard ? 'Detener ZEN' : 'ZEN · M02 > 50 % · Sin costo';
+        zenButton.setAttribute('aria-pressed', String(standard));
+        topologyButton.disabled = !topological && (busy || !(previousMetrics?.regions > 1));
+        topologyButton.textContent = topological ? 'Detener ZEN topológico' : 'ZEN topológico · R = 1 · Sin costo';
+        topologyButton.setAttribute('aria-pressed', String(topological));
+        gameBoard.classList.toggle("zen-active", Boolean(zen));
+        generateButton.disabled = isTransitioning || isSolving;
+        solverButton.disabled = isTransitioning || isSolving || isGameOver ||
+            !currentPieces.some(piece => !piece.played);
+    }
+
+    function setTransitioning(active) {
+        isTransitioning = active;
+        updateActionButtons();
+    }
+
+    // Registro visible y consola. Conserva las 200 líneas más recientes de la ejecución actual.
+    function solverLog(level, message) {
+        const line = document.createElement('div');
+        line.className = 'solver-log-line';
+        line.dataset.level = level;
+        line.textContent = level + ' ' + message;
+        const follow = solverLogs.scrollHeight - solverLogs.scrollTop - solverLogs.clientHeight < 24;
+        solverLogs.appendChild(line);
+        while (solverLogs.children.length > 200) solverLogs.removeChild(solverLogs.firstChild);
+        if (follow) solverLogs.scrollTop = solverLogs.scrollHeight;
+        (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.info)(line.textContent);
+    }
+
+    function formatQuality(q) {
+        return q ? (100*q.num/q.den).toFixed(8) + '%' : '—';
+    }
+
+    function requestOptimalPlan(session = null) {
+        return new Promise((resolve, reject) => {
+            // Worker independiente: el navegador puede pintar y recibir eventos mientras calcula.
+            // El mismo motor sirve al duelo y al hilo independiente del clásico.
+            const source = document.getElementById('motor').textContent;
+            const url = URL.createObjectURL(new Blob([source], {type:'text/javascript'}));
+            let worker;
+            try {
+                worker = new Worker(url);
+            } catch (error) {
+                URL.revokeObjectURL(url);
+                reject(error);
+                return;
+            }
+            const finish = (callback, value) => {
+                if (session) session.cancelSearch = null;
+                worker.terminate();
+                URL.revokeObjectURL(url);
+                callback(value);
+            };
+            if (session) session.cancelSearch = () => finish(resolve, null);
+            worker.onerror = event => finish(reject, new Error(event.message || 'Error del motor DMS'));
+            worker.onmessageerror = () => finish(reject, new Error('Respuesta ilegible del motor DMS'));
+            worker.onmessage = ({data}) => {
+                const {type, best, stats} = data;
+                if (session && (type === 'progress' || type === 'improvement')) return;
+                if (type === 'improvement') {
+                    solverStatus.textContent = 'Solver: optimizando · ' + formatQuality(best);
+                    solverLog('INFO', 'DMS | mejora=' + formatQuality(best) + ' | SAT | estados=' + stats.states);
+                } else if (type === 'progress') {
+                    solverLog('INFO', 'THINK | estados=' + stats.states + ' | cache=' + stats.hits +
+                        ' | mejor=' + formatQuality(best) + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
+                } else if (type === 'result') {
+                    finish(resolve, data);
+                } else if (type === 'error') {
+                    finish(reject, new Error(data.message));
+                }
+            };
+            try {
+                worker.postMessage({
+                    zen: Boolean(session),
+                    topology: Boolean(session?.topology),
+                    board: board.map(row => row.map(cell => cell !== null)),
+                    catalog: pieces.map(piece => piece.shape),
+                    pending: currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
+                        .filter(piece => !piece.played)
+                });
+            } catch (error) { finish(reject, error); }
+        });
+    }
+
+    const ZEN_HALF_PERIOD_MS = 150; // 300 ms por ciclo (3⅓ Hz).
+    const ZEN_BLINKS = 3;
+    const ZEN_PAUSE_MS = 330;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function previewZenMove({index, row, col}) {
+        selectedPieceIndex = index;
+        displayPieces();
+        const piece = currentPieces[index];
+        if (!piece || piece.played || !canPlacePiece(piece, row, col)) throw new Error('Plan ZEN inválido');
+        drawGhost(piece, row, col, true);
+        try {
+            for (let phase = 0; phase < 2 * ZEN_BLINKS && !zen.stopped; phase++) {
+                gameBoard.classList.toggle('zen-green', phase % 2 === 0);
+                await wait(ZEN_HALF_PERIOD_MS);
+            }
+        } finally {
+            gameBoard.classList.remove('zen-green');
+        }
+    }
+
+    async function toggleZen(topology) {
+        if (zen) {
+            if (zen.topology !== topology) return;
+            zen.stopped = true;
+            zen.cancelSearch?.();
+            solverStatus.textContent = 'Deteniendo ZEN…';
+            return;
+        }
+        if (isGameOver || isTransitioning || isSolving) return;
+        const label = topology ? 'ZEN topológico' : 'ZEN';
+        const pendingGoal = () => topology ? previousMetrics.regions > 1 : previousMetrics.connectivity <= 50;
+        if (topology && !pendingGoal()) return;
+        if (!topology && !pendingGoal()) {
+            solverStatus.textContent = 'ZEN · La conectividad ya supera el 50 %.';
+            return;
+        }
+        zen = {stopped: false, topology};
+        isSolving = true;
+        selectedPieceIndex = null;
+        refreshBoardView();
+        displayPieces();
+        updateActionButtons();
+        let rounds = 0, placed = 0, dirty = false;
+        try {
+            while (!zen.stopped && !isGameOver && pendingGoal()) {
+                solverStatus.textContent = topology ? 'ZEN topológico · Buscando una región…' : 'ZEN · Buscando la mejor conectividad…';
+                const result = await requestOptimalPlan(zen);
+                if (zen.stopped) break;
+                if (!result.plan?.length) {
+                    solverStatus.textContent = label + ' · No hay solución para esta terna.';
+                    return;
+                }
+                for (const [i, move] of result.plan.entries()) {
+                    solverStatus.textContent = label + ' · Terna ' + (rounds + 1) + ' · Pieza ' +
+                        (i + 1) + ' de ' + result.plan.length;
+                    await previewZenMove(move);
+                    if (zen.stopped) break;
+                    refreshBoardView();
+                    dirty = true;
+                    if (!await handleCellClick(move.row, move.col, true)) throw new Error('Jugada ZEN inválida');
+                    placed++;
+                    if (i + 1 === result.plan.length) {
+                        rounds++;
+                        updateMetrics();
+                        updateRisk();
+                        dirty = false;
+                        solverLog('INFO', label + ' | piezas=' + placed + ' | R=' + previousMetrics.regions + ' | M02=' +
+                            metricFormat.format(previousMetrics.connectivity) + ' %');
+                    }
+                    if (zen.stopped || isGameOver || !pendingGoal()) break;
+                    await wait(ZEN_PAUSE_MS);
+                    if (zen.stopped) break;
+                }
+            }
+            const outcome = zen.stopped ? 'Detenido' : isGameOver ? 'Fin de partida' :
+                topology ? 'R = ' + previousMetrics.regions : 'M02 ' + metricFormat.format(previousMetrics.connectivity) + ' %';
+            solverStatus.textContent = label + ' · ' + outcome + ' · Piezas colocadas: ' + placed;
+        } catch (error) {
+            solverLog('ERROR', 'ZEN | ' + error.message);
+            solverStatus.textContent = 'ZEN interrumpido. Puntaje intacto.';
+        } finally {
+            zen = null;
+            selectedPieceIndex = null;
+            isSolving = false;
+            refreshBoardView();
+            displayPieces();
+            // Si se detuvo a mitad de terna, restablecer la referencia del puntaje manual.
+            if (dirty) {
+                updateMetrics();
+                updateRisk();
+            }
+            updateActionButtons();
+        }
+    }
+
+    function chargeSolver() {
+        const before = scoreCents;
+        // Redondear el saldo hacia arriba: un saldo positivo nunca llega a cero.
+        scoreCents = Math.ceil(scoreCents / 2);
+        const charge = before - scoreCents;
+        scoreUI.solverCost.textContent = charge ? '−' + metricFormat.format(charge / 100) : metricFormat.format(0);
+        renderScore();
+        return charge;
+    }
+
+    async function runSolver() {
+        if (isGameOver || isTransitioning || isSolving) return;
+        isSolving = true;
+        updateActionButtons();
+        let charge = 0;
+        let placed = 0;
+        let charged = false;
+        try {
+            solverLogs.replaceChildren();
+            solverLogs.scrollTop = 0;
+            solverStatus.textContent = 'Solver: buscando la solución óptima…';
+            solverLog('INFO', 'ATG | estado=SEARCHING | motor=DMS | piezas=' +
+                currentPieces.filter(piece => !piece.played).length);
+            const result = await requestOptimalPlan();
+            const {plan, best, stats, proof} = result;
+            solverLog('INFO', 'DMS | visitas=' + stats.calls + ' | estados=' + stats.states +
+                ' | cache=' + stats.hits + ' | finales=' + stats.terminals);
+            solverLog('INFO', 'DMS | mejoras=' + stats.improvements + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
+            if (!plan || !plan.length) {
+                solverLog('WARN', 'EXACTO | ' + (plan ? 'sin piezas pendientes' : 'UNSAT') + ' | sin descuento');
+                solverStatus.textContent = plan ? 'No quedan piezas pendientes.' :
+                    'No hay solución completa para las piezas pendientes. Sin descuento.';
+                return;
+            }
+            // Comprobar el testigo completo sobre una copia antes de cobrar.
+            let simulated = cloneBoard(board);
+            const expected = new Set(currentPieces.map((piece,index) => piece.played ? -1 : index).filter(i => i >= 0));
+            for (const {index,row,col} of plan) {
+                if (!expected.delete(index) || !Number.isInteger(row) || !Number.isInteger(col) || row < 0 || col < 0 ||
+                    !canPlaceOnBoard(simulated,currentPieces[index],row,col))
+                    throw new Error('Testigo DMS inválido');
+                simulated = placeAndClearOnBoard(simulated,currentPieces[index],row,col);
+            }
+            const m = calculateMetrics(simulated);
+            const r = m.regions || 1;
+            const numerator = m.placements*64*r + m.free*maxMobility;
+            const denominator = 2*maxMobility*64*r;
+            if (expected.size || !best || numerator*best.den !== best.num*denominator)
+                throw new Error('Calidad del testigo no coincide');
+            solverLog('INFO', 'EXACTO | mejora sobre ' + formatQuality(best) + ' | UNSAT | Q exacta=' + best.num + '/' + best.den + ' | prueba=' +
+                (proof === 'cota100' ? 'cota 100%' : 'estados agotados'));
+            solverLog('INFO', 'ATG | estado=OPTIMAL | M01=' + m.mobility.toFixed(4) + '% | M02=' +
+                m.connectivity.toFixed(4) + '% | Q=' + formatQuality(best));
+            charge = chargeSolver();
+            charged = true;
+            solverLog('INFO', 'COSTO | descuento=' + (charge/100).toFixed(2) + ' | saldo=' + (scoreCents/100).toFixed(2));
+            for (const {index, row, col} of plan) {
+                selectedPieceIndex = index;
+                displayPieces();
+                drawGhost(currentPieces[index], row, col, true);
+                solverStatus.textContent = 'Solver: pieza ' + (placed + 1) + ' de ' + plan.length;
+                await new Promise(resolve => setTimeout(resolve, SOLVER_STEP_MS));
+                if (!await handleCellClick(row, col, true)) throw new Error('Trayectoria inválida');
+                placed++;
+            }
+            solverStatus.textContent = 'Solver completado: ' + placed + ' piezas · costo ' +
+                metricFormat.format(charge / 100) + ' pts.';
+            solverLog('INFO', 'ATG | estado=COMPLETED');
+        } catch (error) {
+            solverLog('ERROR', 'ATG | ' + error.message);
+            // Una falla antes de colocar la primera pieza no tiene costo.
+            if (charged && !placed) {
+                scoreCents += charge;
+                scoreUI.solverCost.textContent = '—';
+                renderScore();
+            }
+            solverStatus.textContent = placed ? 'Solver interrumpido.' : 'Solver interrumpido. Sin descuento.';
+        } finally {
+            selectedPieceIndex = null;
+            isSolving = false;
+            refreshBoardView();
+            displayPieces();
+            updateActionButtons();
+        }
+    }
+
+    function initializeBoard() {
+        gameBoard.innerHTML = '';
+        for (let i = 0; i < boardSize; i++) {
+            for (let j = 0; j < boardSize; j++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.row = i;
+                cell.dataset.col = j;
+
+                // 1. Hover (Preview)
+                cell.addEventListener('mouseenter', () => handleMouseEnter(i, j));
+                cell.addEventListener('mouseleave', () => handleMouseLeave());
+
+                // 2. Click (Colocar)
+                cell.addEventListener('click', () => handleCellClick(i, j));
+
+                gameBoard.appendChild(cell);
+            }
+        }
+    }
+
+    function checkGameOver() {
+        const availablePieces = currentPieces.filter(piece => !piece.played);
+
+        if (availablePieces.length === 0) return false;
+
+        for (const piece of availablePieces) {
+            for (let i = 0; i < boardSize; i++) {
+                for (let j = 0; j < boardSize; j++) {
+                    if (canPlacePiece(piece, i, j)) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    function showGameOver() {
+        isGameOver = true;
+        messageDiv.textContent = 'GAME OVER - Pulsa "Reiniciar partida"';
+        messageDiv.style.color = neonColors.red;
+        gameBoard.style.opacity = '0.5';
+        updateActionButtons();
+    }
+
+    // --- NUEVA LÓGICA DE PREVIEW (Visual) ---
+    function handleMouseEnter(row, col) {
+        if (isGameOver || isTransitioning || isSolving) return;
+        if (selectedPieceIndex === null) return;
+
+        const piece = currentPieces[selectedPieceIndex];
+        if (!piece || piece.played) return;
+        const isValid = canPlacePiece(piece, row, col);
+
+        // Dibujar "fantasma"
+        drawGhost(piece, row, col, isValid);
+    }
+
+    function handleMouseLeave() {
+        if (isSolving) return;
+        // Limpiar el fantasma (restaurar colores originales)
+        refreshBoardView();
+    }
+
+    function drawGhost(piece, startRow, startCol, isValid) {
+        refreshBoardView();
+        for (let i = 0; i < piece.shape.length; i++) {
+            for (let j = 0; j < piece.shape[0].length; j++) {
+                if (piece.shape[i][j] === 1) {
+                    const targetRow = startRow + i;
+                    const targetCol = startCol + j;
+                    if (targetRow < boardSize && targetCol < boardSize) {
+                        const cell = document.querySelector(
+                            `.cell[data-row="${targetRow}"][data-col="${targetCol}"]`
+                        );
+                        if (cell) {
+                            cell.classList.add(isValid ? 'preview-valid' : 'preview-invalid');
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function refreshBoardView() {
+        for (let i = 0; i < boardSize; i++) {
+            for (let j = 0; j < boardSize; j++) {
+                const cell = document.querySelector(`.cell[data-row="${i}"][data-col="${j}"]`);
+                cell.classList.remove('preview-valid', 'preview-invalid');
+                cell.style.backgroundColor = board[i][j] ?? '';
+            }
+        }
+    }
+
+    // --- TU LÓGICA DE COLOCACIÓN ---
+    async function handleCellClick(row, col, assisted = false) {
+        if (isGameOver || isTransitioning || (isSolving && !assisted)) return false;
+        if (selectedPieceIndex === null) return;
+
+        const piece = currentPieces[selectedPieceIndex];
+        if (!piece || piece.played) return false;
+
+        if (canPlacePiece(piece, row, col)) {
+            setTransitioning(true);
+            try {
+                const before = previousMetrics;
+                placePieceAt(piece, row, col);
+
+                // Marcar pieza como jugada y resetear selección
+                currentPieces[selectedPieceIndex].played = true;
+                selectedPieceIndex = null;
+
+                // Lógica de juego
+                displayPieces();
+                const cleared = await checkAndClearLines();
+                if (!zen) {
+                    const after = updateMetrics();
+                    updateRisk();
+                    if (assisted) {
+                        renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
+                    } else {
+                        solverStatus.textContent = '';
+                        applyScore(before, after, cleared);
+                    }
+                }
+
+                const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
+
+                if (allPlayed) {
+                    if (!zen) await wait(100);
+                    generatePieces();
+                    if (checkGameOver()) {
+                        showGameOver();
+                    }
+                } else {
+                    if (checkGameOver()) {
+                        showGameOver();
+                    }
+                }
+            } finally {
+                setTransitioning(false);
+            }
+            return true;
+        } else {
+            messageDiv.textContent = 'No cabe ahí';
+            messageDiv.style.color = neonColors.red;
+            setTimeout(() => {
+                messageDiv.textContent = '';
+            }, 1000);
+        }
+    }
+
+    function placePieceAt(piece, row, col) {
+        for (let i = 0; i < piece.shape.length; i++) {
+            for (let j = 0; j < piece.shape[0].length; j++) {
+                if (piece.shape[i][j] === 1) {
+                    board[row + i][col + j] = piece.color;
+                    const cell = document.querySelector(
+                        `.cell[data-row="${row + i}"][data-col="${col + j}"]`
+                    );
+                    cell.style.backgroundColor = piece.color;
+                }
+            }
+        }
+    }
+
+    // 5️⃣ LIMPIEZA DE LÍNEAS CON ANIMACIÓN (Game Juice)
+    function checkAndClearLines() {
+        return new Promise(resolve => {
+            const rowsToClear = [];
+            const colsToClear = [];
+
+            // 1. Detectar filas completas (que no tengan null)
+            for (let i = 0; i < boardSize; i++) {
+                if (board[i].every(cell => cell !== null)) {
+                    rowsToClear.push(i);
+                }
+            }
+
+            // 2. Detectar columnas completas
+            for (let j = 0; j < boardSize; j++) {
+                let colFull = true;
+                for (let i = 0; i < boardSize; i++) {
+                    if (board[i][j] === null) {
+                        colFull = false;
+                        break;
+                    }
+                }
+                if (colFull) colsToClear.push(j);
+            }
+
+            // Si no hay nada que limpiar, salimos
+            if (rowsToClear.length === 0 && colsToClear.length === 0) {
+                resolve({rows: 0, cols: 0});
+                return;
+            }
+
+            // 3. FASE DE ANIMACIÓN (Feedback Visual)
+            // Marcamos las celdas sin borrar los datos todavía
+            rowsToClear.forEach(r => {
+                for (let j = 0; j < boardSize; j++) {
+                    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${j}"]`);
+                    cell.classList.add('clearing');
+                }
+            });
+
+            colsToClear.forEach(c => {
+                for (let i = 0; i < boardSize; i++) {
+                    const cell = document.querySelector(`.cell[data-row="${i}"][data-col="${c}"]`);
+                    cell.classList.add('clearing');
+                }
+            });
+
+            // 4. FASE LÓGICA (Borrado de datos)
+            // Esperamos 300ms a que termine la animación
+            setTimeout(() => {
+                // Borrar datos del modelo
+                rowsToClear.forEach(r => board[r].fill(null));
+                colsToClear.forEach(c => {
+                    for (let i = 0; i < boardSize; i++) board[i][c] = null;
+                });
+
+                // Actualizar vista final (quita colores)
+                refreshBoardView();
+
+                // Limpiar clases de animación para la próxima vez
+                document.querySelectorAll('.cell.clearing').forEach(cell => {
+                    cell.classList.remove('clearing');
+                });
+
+                // Aquí podrías añadir sonido: playSound('clear');
+                resolve({rows: rowsToClear.length, cols: colsToClear.length});
+            }, 400); // 400ms coincide con 0.4s del CSS
+        });
+    }
+
+    // --- FUNCIONES AUXILIARES (Display & Helpers) ---
+    function displayPieces() {
+        piecesDiv.innerHTML = '';
+        currentPieces.forEach((piece, index) => {
+            const pieceDiv = document.createElement('div');
+            pieceDiv.className = 'piece';
+            pieceDiv.classList.toggle('selected', index === selectedPieceIndex);
+            if (piece.played) {
+                pieceDiv.style.opacity = '0.4';
+            }
+            pieceDiv.style.transform = index === selectedPieceIndex ? 'scale(1.05)' : '';
+
+            pieceDiv.style.display = 'grid';
+            pieceDiv.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, var(--piece-cell))`;
+            pieceDiv.style.gap = 'var(--piece-gap)';
+
+            piece.shape.forEach(row => {
+                row.forEach(cell => {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.style.width = 'var(--piece-cell)';
+                    cellDiv.style.height = 'var(--piece-cell)';
+                    cellDiv.style.backgroundColor = cell === 1 ? piece.color : 'transparent';
+                    if (cell === 1) cellDiv.classList.add('piece-block');
+                    pieceDiv.appendChild(cellDiv);
+                });
+            });
+
+            // Evento CLICK en la PIEZA (Selección)
+            pieceDiv.addEventListener('click', event => {
+                event.stopPropagation();
+                if (piece.played || isTransitioning || isSolving || isGameOver) return;
+                selectedPieceIndex = selectedPieceIndex === index ? null : index;
+                displayPieces();
+            });
+
+            piecesDiv.appendChild(pieceDiv);
+        });
+    }
+
+    function canPlacePiece(piece, row, col) {
+        const shape = piece.shape;
+        for (let i = 0; i < shape.length; i++) {
+            for (let j = 0; j < shape[0].length; j++) {
+                if (shape[i][j] === 1) {
+                    const r = row + i;
+                    const c = col + j;
+                    if (r >= boardSize || c >= boardSize || board[r][c] !== null) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // --- GENERACIÓN INTELIGENTE DE PIEZAS (AI) ---
+    function generatePieces() {
+        let attempts = 0;
+        const maxAttempts = 50; // Reducido para no bloquear UI
+        let found = false;
+        currentPieces = [];
+
+        // Copia del tablero real para simular (solo nos importa qué celdas no son null)
+        // Mapeamos a string 'c' o null para simplificar
+        const simulationBoard = board.map(row => row.map(cell => (cell !== null ? 'c' : null)));
+
+        while (attempts < maxAttempts) {
+            // Generar 3 candidatas
+            const candidates = [
+                { ...pieces[Math.floor(Math.random() * pieces.length)], played: false },
+                { ...pieces[Math.floor(Math.random() * pieces.length)], played: false },
+                { ...pieces[Math.floor(Math.random() * pieces.length)], played: false }
+            ];
+
+            if (isPieceSetSolvable(simulationBoard, candidates)) {
+                currentPieces = candidates;
+                found = true;
+                break;
+            }
+            attempts++;
+        }
+
+        // PLAN DE EMERGENCIA: Si no encontramos combinación compleja, damos piezas 1x1
+        if (!found) {
+            //console.log("Activando modo emergencia (piezas simples)");
+            const simplePiece = pieces.find(
+                piece => piece.shape.length === 1 && piece.shape[0].length === 1
+            ); // 1x1
+            invariant(simplePiece, 'No se encontró una pieza simple 1x1.');
+            currentPieces = [
+                { ...simplePiece, played: false },
+                { ...simplePiece, played: false },
+                { ...simplePiece, played: false }
+            ];
+        }
+
+        displayPieces();
+        if (!zen) updateRisk();
+
+        // Verificación final de muerte: Si ni siquiera las 1x1 caben, entonces sí es Game Over
+        if (checkGameOver()) {
+            showGameOver();
+        }
+    }
+
+    // Inicialización
+    initializeBoard();
+    updateMetrics(true);
+    resetScore();
+    generatePieces();
+    updateActionButtons();
+    zenButton.addEventListener('click', () => toggleZen(false));
+    topologyButton.addEventListener('click', () => toggleZen(true));
+    solverButton.addEventListener('click', runSolver);
+    solverLog('INFO', 'ATG | estado=IDLE');
+
+    // Reset botón
+    generateButton.addEventListener('click', () => {
+        if (isTransitioning || isSolving) return;
+        solverStatus.textContent = '';
+        solverLogs.replaceChildren();
+        solverLog('INFO', 'ATG | estado=IDLE');
+        board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
+        selectedPieceIndex = null;
+        currentPieces = [];
+        isGameOver = false;
+        messageDiv.textContent = '';
+        messageDiv.style.color = neonColors.red;
+        gameBoard.style.opacity = '1';
+        initializeBoard();
+        updateMetrics(true);
+        resetScore();
+        generatePieces();
+        updateActionButtons();
+    });
+
+    // Click fuera para deseleccionar
+    document.addEventListener('click', event => {
+        if (isSolving || isTransitioning) return;
+        if (!event.target.closest('.piece') && !event.target.closest('.cell')) {
+            selectedPieceIndex = null;
+            displayPieces();
+        }
+    });
+
+    // --- MOTOR DE SIMULACIÓN (EL ORÁCULO) ---
+
+    // 6️⃣ HELPERS PUROS (Optimizados)
+    function cloneBoard(boardState) {
+        return boardState.map(row => row.slice()); // Copia superficial es suficiente para primitivos/strings
+    }
+
+    function canPlaceOnBoard(boardState, piece, row, col) {
+        for (let i = 0; i < piece.shape.length; i++) {
+            for (let j = 0; j < piece.shape[0].length; j++) {
+                if (piece.shape[i][j] === 1) {
+                    const r = row + i;
+                    const c = col + j;
+                    // Verificar límites y si la celda no es null (ocupada)
+                    if (r >= boardSize || c >= boardSize || boardState[r][c] !== null) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // Coloca Y LIMPIA líneas (Crucial para la simulación)
+    function placeAndClearOnBoard(boardState, piece, row, col) {
+        const newBoard = cloneBoard(boardState);
+
+        // 1. Colocar
+        for (let i = 0; i < piece.shape.length; i++) {
+            for (let j = 0; j < piece.shape[0].length; j++) {
+                if (piece.shape[i][j] === 1) {
+                    newBoard[row + i][col + j] = 'occupied'; // Marcador simple para simulación
+                }
+            }
+        }
+
+        // 2. Limpiar Líneas (Lógica simplificada para simulación)
+        // Filas
+        const rowsToClear = [];
+        for (let i = 0; i < boardSize; i++) {
+            if (newBoard[i].every(cell => cell !== null)) rowsToClear.push(i);
+        }
+        // Columnas
+        const colsToClear = [];
+        for (let j = 0; j < boardSize; j++) {
+            let full = true;
+            for (let i = 0; i < boardSize; i++) if (newBoard[i][j] === null) full = false;
+            if (full) colsToClear.push(j);
+        }
+
+        // Aplicar limpieza
+        rowsToClear.forEach(r => newBoard[r].fill(null));
+        colsToClear.forEach(c => {
+            for (let i = 0; i < boardSize; i++) newBoard[i][c] = null;
+        });
+
+        return newBoard;
+    }
+
+    // 7️⃣ GENERAR PERMUTACIONES
+    function getPermutations(arr) {
+        if (arr.length <= 1) return [arr];
+        const result = [];
+        for (let i = 0; i < arr.length; i++) {
+            const rest = arr.slice(0, i).concat(arr.slice(i + 1));
+            for (const perm of getPermutations(rest)) {
+                result.push([arr[i], ...perm]);
+            }
+        }
+        return result;
+    }
+
+    // 8️⃣ NÚCLEO: SIMULADOR RECURSIVO
+    function isPieceSetSolvable(initialBoard, pieceSet) {
+        const permutations = getPermutations(pieceSet);
+
+        // Probamos cada orden posible (A-B-C, B-A-C, etc.)
+        for (const orderedPieces of permutations) {
+            if (canSolveSequence(initialBoard, orderedPieces)) {
+                return true; // ¡Encontramos un camino ganador!
+            }
+        }
+        return false;
+    }
+
+    // Función recursiva que intenta colocar la secuencia dada
+    function canSolveSequence(currentBoard, piecesQueue) {
+        if (piecesQueue.length === 0) return true; // Caso base: todas puestas
+
+        const [currentPiece, ...remainingPieces] = piecesQueue;
+
+        // Buscamos CUALQUIER lugar donde quepa
+        for (let i = 0; i < boardSize; i++) {
+            for (let j = 0; j < boardSize; j++) {
+                if (canPlaceOnBoard(currentBoard, currentPiece, i, j)) {
+                    // Simulamos colocar Y LIMPIAR
+                    const nextBoard = placeAndClearOnBoard(currentBoard, currentPiece, i, j);
+
+                    // Paso Recursivo: ¿Podemos poner el resto en este nuevo tablero?
+                    if (canSolveSequence(nextBoard, remainingPieces)) {
+                        return true;
+                    }
+                    // Si no funcionó el resto, seguimos buscando otra posición para esta pieza
+                }
+            }
+        }
+
+        return false; // Esta pieza no cabe en ningún lado en este turno
+    }
+}
+</script>
+
+<script id="pruebas">
+// Ejecutar probarDuelo() en la consola del navegador. No altera la partida.
+function probarDuelo() {
+    let passed = 0;
+    const assert = {
+        equal(a,b) { if (a !== b) throw Error(String(a)+' ≠ '+String(b)); },
+        ok(condition) { if (!condition) throw Error('No se cumple la condición'); }
+    };
+    function test(name, run) {
+        try { run(); }
+        catch (error) { throw Error(name+' · '+error.message); }
+        console.info('OK', name);
+        passed++;
+    }
+    const bit = i => 1n << BigInt(i);
+    const rows = n => (1n << BigInt(n*8))-1n;
+    const diag = 0x8040201008040201n;
+    test('El cruce elimina ambas líneas. Solo pierde el humano',()=>{
+        const b=0x01010101010101fen;
+        assert.equal(resolveMove(b,1n,true).loss,'line');
+        assert.equal(resolveMove(b,1n,false).board,0n);
+        assert.equal(resolveMove(b,1n,false).loss,null);
+    });
+    test('La extinción es legal y el bot pierde al dividir',()=>{
+        const b=bit(1)|bit(8);
+        assert.equal(resolveMove(b,1n,true).loss,null);
+        assert.equal(resolveMove(bit(1),bit(8),false).loss,'split');
+        assert.equal(resolveMove(bit(1),bit(8),true).loss,null);
+    });
+    test('Tres celdas seguras deben ser compatibles entre sí',()=>{
+        const b=rows(8)^diag;
+        assert.equal(canSurvive(b),false);
+        assert.equal(movesLeft(b,[0]),true);
+        assert.equal(movesLeft(b,[1,2]),false);
+        assert.equal(canSurvive(b ^ bit(1) ^ bit(2)),false);
+        assert.equal(canSurvive(b ^ bit(1) ^ bit(2) ^ bit(3)),true);
+    });
+    test('El bot completa la terna aun si llega a R=1 en el primer paso',()=>{
+        const plan=botPlan(bit(1)|bit(8),[0,0,0]);
+        assert.equal(plan.length,3);
+        assert.equal(new Set(plan.map(p=>p.slot)).size,3);
+    });
+    test('Arranque y oráculos',()=>{
+        for(let i=0;i<30;i++){
+            let b=initialBoard();
+            assert.ok(connectivity(b).regions>=2 && canSurvive(b));
+            for(const human of [true,false]){
+                const {hand,plan}=deal(b,human);
+                assert.equal(hand.length,3);
+                assert.equal(plan.length,3);
+                for(const {slot,mask} of plan){
+                    assert.ok(anchors[hand[slot]].some(p=>p.mask===mask));
+                    assert.equal(b&mask,0n);
+                    const result=resolveMove(b,mask,human);
+                    if(human)assert.equal(result.loss,null);
+                    b=result.board;
+                }
+            }
+        }
+    });
+    test('El oráculo acepta una terna geométrica aunque el bot tenga derrota forzada',()=>{
+        let b=0x447fabfb7f7e0cdfn;
+        const hand=[6,12,36];
+        const plan=search(b,hand,false);
+        assert.equal(plan.length,3);
+        assert.equal(search(b,hand,false,true),null);
+        const loss=botPlan(b,hand,plan).some(({mask})=>{
+            const move=resolveMove(b,mask,false);
+            b=move.board;
+            return move.loss==='split';
+        });
+        assert.ok(loss);
+    });
+    test('Sin terna humana no se reparte y el bot aún puede borrar líneas',()=>{
+        const b=rows(8)^diag;
+        assert.equal(deal(b,true),null);
+        assert.equal(deal(b,false).plan.length,3);
+    });
+    test('El generador varía la ocupación y permite más de dos regiones',()=>{
+        let seed=7331;
+        const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+        const counts=new Set(), boards=new Set(), regions=new Set();
+        for(let i=0;i<250;i++){
+            const b=initialBoard(random);
+            const m=connectivity(b);
+            assert.equal(clear(b),b);
+            assert.ok(m.regions>=2 && canSurvive(b));
+            counts.add(m.free);
+            boards.add(b);
+            regions.add(m.regions);
+        }
+        assert.ok(counts.size>1 && boards.size>24 && regions.size>1);
+    });
+    test('M01 cuenta encastres, M02 pondera superficie y regiones',()=>{
+        const empty=duelMetrics(0n);
+        assert.equal(empty.m01,100);
+        assert.equal(empty.m02,100);
+        assert.equal(empty.total,1633);
+        for(const b of [bit(1)|bit(8),rows(8)^diag,rows(8)]){
+            const m=duelMetrics(b);
+            const count=anchors.flat().filter(p=>!(p.mask&b)).length;
+            assert.equal(m.m01,100*count/1633);
+        }
+        assert.equal(duelMetrics(bit(1)|bit(8)).m02,100*62/128);
+        assert.equal(duelMetrics(rows(8)).m02,0);
+    });
+    return passed;
+}
+</script>
+
+<script>
+const clasico = new URLSearchParams(location.search).get('modo') === 'clasico';
+const vista = document.getElementById(clasico ? 'clasico' : 'duelo');
+document.body.append(vista.content.cloneNode(true));
+if (clasico) {
+    document.title = 'Bloques · Clásico';
+    iniciarClasico();
+} else {
+    iniciarDuelo();
+}
+</script>
 </body>
 </html>
