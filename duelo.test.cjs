@@ -71,3 +71,31 @@ test('Sin terna humana no se reparte y el bot aún puede borrar líneas',()=>{
     assert.equal(deal(b,true),null);
     assert.equal(deal(b,false).plan.length,3);
 });
+test('El generador varía la ocupación y permite más de dos regiones',()=>{
+    let seed=7331;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const counts=new Set(), boards=new Set(), regions=new Set();
+    for(let i=0;i<250;i++){
+        const b=initialBoard(random);
+        const m=connectivity(b);
+        assert.equal(ctx.clear(b),b);
+        assert.ok(m.regions>=2 && canSurvive(b));
+        counts.add(m.free);
+        boards.add(b);
+        regions.add(m.regions);
+    }
+    assert.ok(counts.size>1 && boards.size>24 && regions.size>1);
+});
+test('M01 cuenta encastres, M02 pondera superficie y regiones',()=>{
+    const empty=ctx.duelMetrics(0n);
+    assert.equal(empty.m01,100);
+    assert.equal(empty.m02,100);
+    assert.equal(empty.total,1633);
+    for(const b of [bit(1)|bit(8),rows(8)^diag,rows(8)]){
+        const m=ctx.duelMetrics(b);
+        const count=anchors.flat().filter(p=>!(p.mask&b)).length;
+        assert.equal(m.m01,100*count/1633);
+    }
+    assert.equal(ctx.duelMetrics(bit(1)|bit(8)).m02,100*62/128);
+    assert.equal(ctx.duelMetrics(rows(8)).m02,0);
+});

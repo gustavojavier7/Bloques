@@ -73,3 +73,18 @@ aside{gap:10px}
 h2{font-size:19px}
 }
 .cell:not(.filled){background:color-mix(in srgb,var(--region) 21%,#101924)}
+.live{padding:15px 20px}
+.live label{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.live b,.live output{font:600 14px ui-monospace,monospace}
+.live b{margin-right:5px;color:var(--mint)}
+.live label[for=connectivity] b{color:#b69af5}
+.live progress{appearance:none;border:0;background:#2c3949;display:block;width:100%;height:6px;border-radius:6px;overflow:hidden;margin:7px 0 0;--ink:var(--mint)}
+.live progress+label{margin-top:14px}
+#connectivity{--ink:#b69af5}
+.live progress::-webkit-progress-bar{background:#2c3949}
+.live progress::-webkit-progress-value{background:var(--ink)}
+.live progress::-moz-progress-bar{background:var(--ink)}
+@media(max-width:820px){
+    .live{padding:10px 12px}
+    .live progress+label{margin-top:8px}
+}
