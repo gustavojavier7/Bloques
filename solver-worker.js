@@ -69,7 +69,7 @@ function evaluate(board, anchors) {
         placements: mobility, free: count, regions};
 }
 
-function optimize({board, catalog, pending, zen = false}, emit = () => {}) {
+function optimize({board, catalog, pending, zen = false, topology = false}, emit = () => {}) {
     const start = performance.now();
     const {positions, all, ids} = makeCatalog(catalog);
     if (ids.size !== 38 || all.length !== 1633) throw new Error('Catálogo ATG inválido');
@@ -93,13 +93,27 @@ function optimize({board, catalog, pending, zen = false}, emit = () => {}) {
             emit('progress', {stats:stats(), best});
         }
     };
+    // En modo topológico se prueban profundidades crecientes dentro de la mano.
+    let depth = pieces.length;
     function visit(state, remaining, path) {
         calls++;
         if ((calls & 255) === 0) tick();
         const key = state.toString(16) + ':' + remaining.map(p => p.type).join(',');
         if (seen.has(key)) { hits++; return false; }
         seen.add(key);
-        if (!remaining.length) {
+        if (path.length === depth) {
+            if (topology) {
+                terminals++;
+                const {regions} = connectivity(state);
+                if (regions === 0) return false;
+                // Si no hay solución corta, minimizar R al completar la mano.
+                if (regions === 1 || (depth === pieces.length && (!best || regions < best.regions))) {
+                    best = {regions};
+                    bestPath = path.slice();
+                    improvements++;
+                }
+                return regions === 1;
+            }
             terminals++;
             const q = zen ? connectivity(state) : evaluate(state, all);
             if (!best || q.num*best.den > best.num*q.den) {
@@ -119,6 +133,14 @@ function optimize({board, catalog, pending, zen = false}, emit = () => {}) {
             }
         }
         return false;
+    }
+    if (topology) {
+        if (connectivity(initial).regions <= 1) return {plan:[], stats:stats(), proof:'inactive'};
+        for (depth = 1; depth <= pieces.length; depth++) {
+            seen.clear();
+            if (visit(initial,pieces,[])) break;
+        }
+        return {plan:bestPath, best, stats:stats(), proof:best?.regions === 1 ? 'R=1' : 'agotamiento'};
     }
     const boundReached = visit(initial,pieces,[]);
     return {plan:bestPath, best, stats:stats(), proof:boundReached?'cota100':'agotamiento'};
