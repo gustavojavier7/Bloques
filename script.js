@@ -72,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const piecesDiv = document.getElementById('pieces');
     const generateButton = document.getElementById('generate');
     const zenButton = document.getElementById('zen');
+    const topologyButton = document.getElementById('zenTopology');
     let zen = null;
     const solverButton = document.getElementById('solver');
     const solverStatus = document.getElementById('solverStatus');
@@ -294,9 +295,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateActionButtons() {
-        zenButton.disabled = !zen && (isTransitioning || isSolving || isGameOver);
-        zenButton.textContent = zen ? 'Detener ZEN' : 'ZEN · M02 > 50 % · Sin costo';
-        zenButton.setAttribute('aria-pressed', String(Boolean(zen)));
+        const busy = isTransitioning || isSolving || isGameOver;
+        const standard = zen?.topology === false;
+        const topological = Boolean(zen?.topology);
+        zenButton.disabled = !standard && busy;
+        zenButton.textContent = standard ? 'Detener ZEN' : 'ZEN · M02 > 50 % · Sin costo';
+        zenButton.setAttribute('aria-pressed', String(standard));
+        topologyButton.disabled = !topological && (busy || !(previousMetrics?.regions > 1));
+        topologyButton.textContent = topological ? 'Detener ZEN topológico' : 'ZEN topológico · R = 1 · Sin costo';
+        topologyButton.setAttribute('aria-pressed', String(topological));
         gameBoard.classList.toggle("zen-active", Boolean(zen));
         generateButton.disabled = isTransitioning || isSolving;
         solverButton.disabled = isTransitioning || isSolving || isGameOver ||
@@ -330,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Worker independiente: el navegador puede pintar y recibir eventos mientras calcula.
             let worker;
             try {
-                worker = new Worker('solver-worker.js?v=1.82');
+                worker = new Worker('solver-worker.js?v=1.85');
             } catch (error) { reject(error); return; }
             const finish = (callback, value) => {
                 if (session) session.cancelSearch = null;
@@ -358,6 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 worker.postMessage({
                     zen: Boolean(session),
+                    topology: Boolean(session?.topology),
                     board: board.map(row => row.map(cell => cell !== null)),
                     catalog: pieces.map(piece => piece.shape),
                     pending: currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
@@ -388,57 +396,63 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function toggleZen() {
+    async function toggleZen(topology) {
         if (zen) {
+            if (zen.topology !== topology) return;
             zen.stopped = true;
             zen.cancelSearch?.();
             solverStatus.textContent = 'Deteniendo ZEN…';
             return;
         }
         if (isGameOver || isTransitioning || isSolving) return;
-        if (previousMetrics.connectivity > 50) {
+        const label = topology ? 'ZEN topológico' : 'ZEN';
+        const pendingGoal = () => topology ? previousMetrics.regions > 1 : previousMetrics.connectivity <= 50;
+        if (topology && !pendingGoal()) return;
+        if (!topology && !pendingGoal()) {
             solverStatus.textContent = 'ZEN · La conectividad ya supera el 50 %.';
             return;
         }
-        zen = {stopped: false};
+        zen = {stopped: false, topology};
         isSolving = true;
         selectedPieceIndex = null;
         refreshBoardView();
         displayPieces();
         updateActionButtons();
-        let rounds = 0, dirty = false;
+        let rounds = 0, placed = 0, dirty = false;
         try {
-            while (!zen.stopped && !isGameOver && previousMetrics.connectivity <= 50) {
-                solverStatus.textContent = 'ZEN · Buscando la mejor conectividad…';
+            while (!zen.stopped && !isGameOver && pendingGoal()) {
+                solverStatus.textContent = topology ? 'ZEN topológico · Buscando una región…' : 'ZEN · Buscando la mejor conectividad…';
                 const result = await requestOptimalPlan(zen);
                 if (zen.stopped) break;
                 if (!result.plan?.length) {
-                    solverStatus.textContent = 'ZEN · No hay solución para esta terna.';
+                    solverStatus.textContent = label + ' · No hay solución para esta terna.';
                     return;
                 }
                 for (const [i, move] of result.plan.entries()) {
-                    solverStatus.textContent = 'ZEN · Terna ' + (rounds + 1) + ' · Pieza ' +
+                    solverStatus.textContent = label + ' · Terna ' + (rounds + 1) + ' · Pieza ' +
                         (i + 1) + ' de ' + result.plan.length;
                     await previewZenMove(move);
                     if (zen.stopped) break;
                     refreshBoardView();
                     dirty = true;
                     if (!await handleCellClick(move.row, move.col, true)) throw new Error('Jugada ZEN inválida');
+                    placed++;
                     if (i + 1 === result.plan.length) {
                         rounds++;
                         updateMetrics();
                         updateRisk();
                         dirty = false;
-                        solverLog('INFO', 'ZEN | terna=' + rounds + ' | M02=' +
+                        solverLog('INFO', label + ' | piezas=' + placed + ' | R=' + previousMetrics.regions + ' | M02=' +
                             metricFormat.format(previousMetrics.connectivity) + ' %');
                     }
-                    if (zen.stopped || isGameOver || previousMetrics.connectivity > 50) break;
+                    if (zen.stopped || isGameOver || !pendingGoal()) break;
                     await wait(ZEN_PAUSE_MS);
                     if (zen.stopped) break;
                 }
             }
-            solverStatus.textContent = zen.stopped ? 'ZEN detenido.' : isGameOver ? 'ZEN · Fin de partida.' :
-                'ZEN · Objetivo alcanzado · M02 ' + metricFormat.format(previousMetrics.connectivity) + ' %';
+            const outcome = zen.stopped ? 'Detenido' : isGameOver ? 'Fin de partida' :
+                topology ? 'R = ' + previousMetrics.regions : 'M02 ' + metricFormat.format(previousMetrics.connectivity) + ' %';
+            solverStatus.textContent = label + ' · ' + outcome + ' · Piezas colocadas: ' + placed;
         } catch (error) {
             solverLog('ERROR', 'ZEN | ' + error.message);
             solverStatus.textContent = 'ZEN interrumpido. Puntaje intacto.';
@@ -448,12 +462,12 @@ document.addEventListener('DOMContentLoaded', () => {
             isSolving = false;
             refreshBoardView();
             displayPieces();
-            updateActionButtons();
             // Si se detuvo a mitad de terna, restablecer la referencia del puntaje manual.
             if (dirty) {
                 updateMetrics();
                 updateRisk();
             }
+            updateActionButtons();
         }
     }
 
@@ -890,7 +904,8 @@ document.addEventListener('DOMContentLoaded', () => {
     resetScore();
     generatePieces();
     updateActionButtons();
-    zenButton.addEventListener('click', toggleZen);
+    zenButton.addEventListener('click', () => toggleZen(false));
+    topologyButton.addEventListener('click', () => toggleZen(true));
     solverButton.addEventListener('click', runSolver);
     solverLog('INFO', 'ATG | estado=IDLE');
 
