@@ -317,13 +317,30 @@ h1 {
 #zen, #zenTopology { background: #373456; border-color: #9385d7; }
 :is(#zen, #zenTopology):is(:hover:not(:disabled), [aria-pressed="true"]) { background: #524780; }
 #zenTopology:disabled { cursor: not-allowed; }
+#botPointer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 1000;
+    filter: drop-shadow(0 1px 1px #10051f);
+    will-change: transform;
+}
+#botPointer[hidden] { display: none; }
 .zen-active .cell { transition: none; }
 @media (prefers-reduced-motion: no-preference) {
-    .zen-active:not(.zen-green) .cell.preview-valid { box-shadow: none; }
+    .zen-active:not(.carrying):not(.zen-green) .cell.preview-valid { box-shadow: none; }
 }
 </style>
 </head>
 <body>
+<svg id="botPointer" hidden aria-hidden="true" focusable="false" viewBox="0 0 16 16">
+    <path d="M0 0 L7 12 L2 10.5 V16 H-2 V10.5 L-7 12 Z" transform="rotate(-32)"
+          fill="#ae58ff" stroke="#f0dfff" stroke-width="1" stroke-linejoin="round"/>
+</svg>
 <main class="container">
         <header class="game-header">
             <h1>Bloques</h1>
@@ -1013,11 +1030,81 @@ function iniciarClasico() {
     const ZEN_PAUSE_MS = 330;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-    async function previewZenMove({index, row, col}) {
-        selectedPieceIndex = index;
-        displayPieces();
-        const piece = currentPieces[index];
-        if (!piece || piece.played || !canPlacePiece(piece, row, col)) throw new Error('Plan ZEN inválido');
+    const POINTER_SPEED = 30; // Píxeles CSS por segundo.
+    const pointer = document.getElementById('botPointer');
+
+    function center(element) {
+        const rect = element.getBoundingClientRect();
+        return {x:rect.left + rect.width/2, y:rect.top + rect.height/2};
+    }
+
+    function movePointer(target, carriedPiece = null) {
+        const session = zen;
+        const button = session.free ? solverButton : session.topology ? topologyButton : zenButton;
+        const pos = session.pointer ??= center(button);
+        let lastTime, frame, hovered = null;
+        return new Promise(resolve => {
+            function finish() {
+                cancelAnimationFrame(frame);
+                session.cancelMotion = null;
+                gameBoard.classList.remove('carrying');
+                resolve();
+            }
+            session.cancelMotion = finish;
+            if (carriedPiece) gameBoard.classList.add('carrying');
+            function tick(time) {
+                // Recalcular el destino si se desplaza la página o cambia el diseño.
+                const {x,y} = center(target);
+                const dx = x-pos.x, dy = y-pos.y;
+                const distance = Math.hypot(dx,dy);
+                const step = POINTER_SPEED * Math.min(100,time-(lastTime ?? time))/1000;
+                lastTime = time;
+                const arrived = distance <= step;
+                const fraction = arrived ? 1 : step/distance;
+                pos.x += dx*fraction;
+                pos.y += dy*fraction;
+                pointer.style.transform = 'translate3d('+pos.x+'px,'+pos.y+'px,0)';
+                pointer.removeAttribute('hidden');
+                if (carriedPiece) {
+                    const hit = document.elementFromPoint(pos.x,pos.y);
+                    const cell = hit?.parentElement === gameBoard ? hit : null;
+                    if (cell !== hovered) {
+                        hovered = cell;
+                        if (cell) {
+                            const r = Number(cell.dataset.row), c = Number(cell.dataset.col);
+                            drawGhost(carriedPiece,r,c,canPlacePiece(carriedPiece,r,c));
+                        } else refreshBoardView();
+                    }
+                }
+                if (arrived) finish();
+                else frame = requestAnimationFrame(tick);
+            }
+            frame = requestAnimationFrame(tick);
+        });
+    }
+
+    function stopBot() {
+        zen.stopped = true;
+        zen.cancelSearch?.();
+        zen.cancelMotion?.();
+        pointer.setAttribute('hidden','');
+    }
+
+    async function previewBotMove(piece,card,row,col,index = null) {
+        // Apuntar a un bloque real, incluso si el centro de la figura está vacío.
+        const blocks = card.querySelectorAll('.piece-block');
+        await movePointer(blocks[Math.floor(blocks.length/2)]);
+        if (zen.stopped) return;
+        if (index === null) card.classList.add('selected');
+        else {
+            selectedPieceIndex = index;
+            displayPieces();
+        }
+        await wait(150);
+        if (zen.stopped) return;
+        const target = gameBoard.children[row*boardSize+col];
+        await movePointer(target,piece);
+        if (zen.stopped) return;
         await blinkPiece(piece,row,col);
     }
 
@@ -1036,8 +1123,7 @@ function iniciarClasico() {
     async function toggleZen(topology) {
         if (zen) {
             if (zen.topology !== topology) return;
-            zen.stopped = true;
-            zen.cancelSearch?.();
+            stopBot();
             solverStatus.textContent = 'Deteniendo ZEN…';
             return;
         }
@@ -1068,7 +1154,9 @@ function iniciarClasico() {
                 for (const [i, move] of result.plan.entries()) {
                     solverStatus.textContent = label + ' · Terna ' + (rounds + 1) + ' · Pieza ' +
                         (i + 1) + ' de ' + result.plan.length;
-                    await previewZenMove(move);
+                    const piece = currentPieces[move.index];
+                    if (!piece || piece.played || !canPlacePiece(piece, move.row, move.col)) throw new Error('Plan ZEN inválido');
+                    await previewBotMove(piece,piecesDiv.children[move.index],move.row,move.col,move.index);
                     if (zen.stopped) break;
                     refreshBoardView();
                     dirty = true;
@@ -1094,6 +1182,7 @@ function iniciarClasico() {
             solverLog('ERROR', 'ZEN | ' + error.message);
             solverStatus.textContent = 'ZEN interrumpido. Puntaje intacto.';
         } finally {
+            pointer.setAttribute('hidden','');
             zen = null;
             selectedPieceIndex = null;
             isSolving = false;
@@ -1120,8 +1209,7 @@ function iniciarClasico() {
 
     async function runSolver() {
         if (zen?.free) {
-            zen.stopped = true;
-            zen.cancelSearch?.();
+            stopBot();
             solverStatus.textContent = 'Deteniendo búsqueda libre…';
             return;
         }
@@ -1152,9 +1240,9 @@ function iniciarClasico() {
                     ' · Colocando ' + (placed+1) + ' de ' + plan.length;
                 const piece = pieces[id];
                 const card = buildClassicPieceElement(piece);
-                card.classList.add('selected','free-choice');
+                card.classList.add('free-choice');
                 piecesDiv.replaceChildren(card);
-                await blinkPiece(piece,row,col);
+                await previewBotMove(piece,card,row,col);
                 if (zen.stopped) break;
                 refreshBoardView();
                 placePieceAt(piece,row,col);
@@ -1171,6 +1259,7 @@ function iniciarClasico() {
             solverStatus.textContent = 'Búsqueda interrumpida · ' + error.message;
         } finally {
             if (zen.stopped) solverStatus.textContent = 'Detenido · Piezas colocadas: ' + placed;
+            pointer.setAttribute('hidden','');
             zen = null;
             isSolving = false;
             refreshBoardView();
