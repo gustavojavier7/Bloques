@@ -57,13 +57,12 @@ h1 {
 
 /* Grilla y marco comparten las mismas dimensiones exteriores. */
 .game-board {
-    width: min(100%, 560px);
-    width: min(100%, 560px, max(300px, calc(100svh - 220px)));
+    width: min(100%, 695px);
     aspect-ratio: 1 / 1;
     flex: none;
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    grid-template-rows: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--side), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--side), minmax(0, 1fr));
     gap: clamp(3px, .85vw, 6px);
     padding: clamp(7px, 1.7vw, 12px);
     margin: 0;
@@ -97,6 +96,8 @@ h1 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
     gap: clamp(4px, 1.5vw, 12px);
+    grid-area: hand;
+    justify-self: center;
     min-height: calc(5 * var(--piece-cell) + 4 * var(--piece-gap) + 16px);
 }
 
@@ -164,23 +165,22 @@ h1 {
     .cell.clearing { animation: none; }
 }
 
-/* En móvil se prioriza el tablero; en escritorio la consola queda a la izquierda. */
+/* En pantallas angostas la terna queda entre el tablero y los controles. */
 .game-layout {
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "play" "metrics" "logs";
-    gap: clamp(12px, 2.5vw, 22px);
+    grid-template-areas: "board" "hand" "actions" "feedback" "metrics";
+    gap: clamp(10px, 1.8vw, 18px);
     align-items: start;
+    justify-items: center;
 }
-.play-area {
-    grid-area: play;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: clamp(10px, 2vw, 18px);
-}
+.game-board { grid-area: board; }
+.tools { display: contents; }
+.game-actions { grid-area: actions; }
+.feedback { grid-area: feedback; }
+.feedback:has(.message:empty):has(.solver-status:empty) { display: none; }
+.message:empty { display: none; }
 .metrics-panel {
     grid-area: metrics;
     width: min(100%, 560px);
@@ -214,19 +214,49 @@ h1 {
 .region-areas { list-style: none; padding: 0; margin: 4px 0 0; color: var(--muted); font-size: .77rem; line-height: 1.5; overflow-wrap: anywhere; }
 .button:disabled { opacity: .55; cursor: wait; }
 @media (min-width: 760px) {
+    .container { width: min(100%, 1230px); }
     .game-layout {
-        grid-template-columns: minmax(220px, 260px) minmax(0, 560px);
-        grid-template-areas: "logs play" "metrics metrics";
+        /* 695 px conservan los 61,5 px de cada celda del tablero anterior. */
+        --board-width: clamp(375px, calc(125svh - 280px), 695px);
+        grid-template-columns: clamp(158px, 17vw, 230px) minmax(0, var(--board-width));
+        grid-template-areas: "tools board" "tools feedback" "metrics metrics";
         justify-content: center;
     }
+    .tools {
+        grid-area: tools;
+        display: grid;
+        width: 100%;
+        grid-template-areas: "hand" "actions";
+        grid-template-rows: 1fr auto;
+        min-width: 0;
+        gap: 14px;
+        align-self: start;
+        --tray-height: max(540px, min(var(--board-width), calc(100vw - 222px)));
+        height: var(--tray-height);
+    }
+    .tools .game-actions {
+        grid-template-columns: 1fr;
+        font-size: clamp(.76rem, 1.04vw, .9rem);
+    }
+    .tools .button { padding-block: 7px; font-size: inherit; }
+    #pieces {
+        width: 100%;
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        align-self: stretch;
+        min-height: 0;
+        --piece-cell: clamp(13px, calc((var(--tray-height) - 320px) / 15), 22px);
+    }
+    .piece { border-color: var(--border-color); }
+
 }
-@media (min-width: 1100px) {
-    .container { width: min(100%, 1220px); }
+@media (min-width: 1140px) {
     .game-layout {
-        grid-template-columns: minmax(220px, 1fr) minmax(0, 560px) minmax(220px, 260px);
-        grid-template-areas: "logs play metrics";
+        grid-template-columns: clamp(158px, 16vw, 230px) minmax(0, var(--board-width)) clamp(220px, 20vw, 260px);
+        grid-template-areas: "tools board metrics" "tools feedback metrics";
     }
     .metrics-panel { width: 100%; }
+    .tools { --tray-height: max(540px, min(var(--board-width), calc(66vw - 84px))); }
 }
 
 /* Puntuación visible independientemente de la ubicación del panel ATG. */
@@ -278,45 +308,6 @@ h1 {
 .solver-status { margin: 0; font-size: .8rem; color: var(--muted); max-width: 560px; }
 .solver-status:empty { display: none; }
 
-/* Consola ATG: ancho independiente del tablero, altura acotada. */
-.solver-log-panel {
-    grid-area: logs;
-    width: min(100%, 560px);
-    justify-self: center;
-    min-width: 0;
-    padding: 12px;
-    text-align: left;
-    background: var(--container-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-}
-.solver-log-panel h2 { margin: 0 0 8px; font-size: .95rem; }
-.solver-logs {
-    background: var(--game-bg);
-    color: #b5ead2;
-    border-radius: 8px;
-    padding: 10px;
-    min-height: 96px;
-    max-height: 240px;
-    overflow: auto;
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: .76rem;
-    line-height: 1.55;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-.solver-log-line[data-level="WARN"] { color: #f6c453; }
-.solver-log-line[data-level="ERROR"] { color: #f27676; }
-.solver-logs:focus-visible { outline: 2px solid var(--accent); }
-
-@media (min-width: 760px) {
-    .solver-log-panel { width: 100%; }
-    .solver-logs {
-        height: clamp(280px, calc(100svh - 260px), 520px);
-        max-height: none;
-    }
-}
-
 #riskPanel dd { color: #f6c453; font-size: 1rem; font-weight: bold; }
 #riskStatus { margin: 8px 0 5px; font-size: .9rem; }
 #riskPanel[data-lost="true"] :is(dd, #riskStatus) { color: var(--invalid); }
@@ -325,29 +316,6 @@ h1 {
 :is(#zen, #zenTopology):is(:hover:not(:disabled), [aria-pressed="true"]) { background: #524780; }
 #zenTopology:disabled { cursor: not-allowed; }
 .zen-active .cell { transition: none; }
-#pieces.carousel-open {
-    display: block;
-    overflow: hidden;
-    position: relative;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-}
-#pieces .carousel-track {
-    display: flex;
-    align-items: stretch;
-    height: 100%;
-    will-change: transform;
-}
-#pieces .carousel-track .piece {
-    flex: 0 0 auto;
-    border-color: rgba(147, 133, 215, 0.45);
-    cursor: default;
-}
-@keyframes pieceLand {
-    0% { border-color: #9385d7; background: #2d2a49; }
-    100% { border-color: transparent; background: var(--container-bg); }
-}
-#pieces .piece.landed { animation: pieceLand .38s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
     .zen-active:not(.zen-green) .cell.preview-valid { box-shadow: none; }
 }
@@ -363,15 +331,17 @@ h1 {
             </div>
         </header>
         <div class="game-layout">
-            <section class="play-area" aria-label="Juego">
-                <div id="gameBoard" class="game-board"></div>
-                <div id="pieces" class="pieces"></div>
+            <section class="tools" aria-label="Piezas y controles">
+                <div id="pieces" class="pieces" role="group" aria-label="Terna disponible"></div>
                 <div class="game-actions">
                     <button id="generate" class="button">Reiniciar partida</button>
                     <button id="solver" class="button solver-button" type="button">Solver <span>−50 %</span></button>
                     <button id="zen" class="button" type="button" aria-pressed="false">ZEN · M02 &gt; 50 % · Sin costo</button>
                     <button id="zenTopology" class="button" type="button" aria-pressed="false" disabled>ZEN topológico · R = 1 · Sin costo</button>
                 </div>
+            </section>
+            <div id="gameBoard" class="game-board" role="group" aria-label="Tablero de 10 por 10"></div>
+            <section class="feedback" aria-label="Estado de la partida">
                 <div id="message" class="message"></div>
                 <p id="solverStatus" class="solver-status" role="status"></p>
             </section>
@@ -412,10 +382,6 @@ h1 {
                     <ul id="regionAreas" class="region-areas" aria-label="Área y puntos individuales por región"></ul>
                 </section>
             </aside>
-            <section class="solver-log-panel" aria-labelledby="solverLogTitle">
-                <h2 id="solverLogTitle">Registro del Solver ATG</h2>
-                <div id="solverLogs" class="solver-logs" role="log" aria-label="Registro de búsqueda" aria-live="off" tabindex="0"></div>
-            </section>
         </div>
     </main>
 
@@ -471,14 +437,17 @@ function blockCatalog(neonColors) {
 </script>
 
 <script id="motor">
-// ATG-DMS v1.77: búsqueda exacta de estados (tablero de 64 bits, multiconjunto).
+// ATG-DMS: búsqueda exacta sobre el tablero de 100 bits.
 // El trabajador no toca el DOM ni cambia la puntuación.
 'use strict';
 
-const FULL = (1n << 64n) - 1n;
-const ROWS = Array.from({length: 8}, (_, r) => 255n << BigInt(8*r));
-const COLS = Array.from({length: 8}, (_, c) =>
-    Array.from({length: 8}, (_, r) => 1n << BigInt(8*r+c)).reduce((a,b) => a|b, 0n));
+const SIDE = 10;
+const AREA = SIDE * SIDE;
+const STRIDE = BigInt(SIDE);
+const FULL = (1n << BigInt(AREA)) - 1n;
+const ROWS = Array.from({length:SIDE}, (_,r) => ((1n << STRIDE)-1n) << BigInt(SIDE*r));
+const COLS = Array.from({length:SIDE}, (_,c) =>
+    Array.from({length:SIDE}, (_,r) => 1n << BigInt(SIDE*r+c)).reduce((a,b) => a|b, 0n));
 const LINES = [...ROWS, ...COLS];
 const shapeKey = shape => shape.map(row => row.join('')).join('/');
 
@@ -497,13 +466,17 @@ function popcount(x) {
 function makeCatalog(shapes) {
     const positions = shapes.map(shape => {
         const result = [];
-        for (let row = 0; row <= 8-shape.length; row++) {
-            for (let col = 0; col <= 8-shape[0].length; col++) {
+        for (let row = 0; row <= SIDE-shape.length; row++) {
+            for (let col = 0; col <= SIDE-shape[0].length; col++) {
                 let mask = 0n;
                 shape.forEach((line, r) => line.forEach((value, c) => {
-                    if (value) mask |= 1n << BigInt(8*(row+r)+col+c);
+                    if (value) mask |= 1n << BigInt(SIDE*(row+r)+col+c);
                 }));
-                result.push({row, col, mask, lo: Number(mask & 0xffffffffn)|0, hi: Number(mask >> 32n)|0});
+                result.push({row, col, mask,
+                    a: Number(mask & 0xffffffffn)|0,
+                    b: Number((mask >> 32n) & 0xffffffffn)|0,
+                    c: Number((mask >> 64n) & 0xffffffffn)|0,
+                    d: Number(mask >> 96n)|0});
             }
         }
         return result;
@@ -519,7 +492,7 @@ function connectivity(board, components) {
         let component = todo & -todo;
         while (true) {
             const expanded = component | ((((component & ~COLS[0]) >> 1n) |
-                ((component & ~COLS[7]) << 1n) | (component >> 8n) | (component << 8n)) & todo);
+                ((component & ~COLS[SIDE-1]) << 1n) | (component >> STRIDE) | (component << STRIDE)) & todo);
             if (expanded === component) break;
             component = expanded;
         }
@@ -527,28 +500,33 @@ function connectivity(board, components) {
         todo ^= component;
     }
     const count = popcount(free);
-    return {num: count, den: 64*(regions || 1), free: count, regions};
+    return {num: count, den: AREA*(regions || 1), free: count, regions};
 }
 
 function evaluate(board, anchors) {
-    // La conversión a dos mitades de 32 bits acelera las 1633 pruebas de colisión.
-    const lo = Number(board & 0xffffffffn)|0, hi = Number(board >> 32n)|0;
+    // Cuatro palabras de 32 bits cubren las 100 casillas sin perder precisión.
+    const a = Number(board & 0xffffffffn)|0;
+    const b = Number((board >> 32n) & 0xffffffffn)|0;
+    const c = Number((board >> 64n) & 0xffffffffn)|0;
+    const d = Number(board >> 96n)|0;
     let mobility = 0;
-    for (const a of anchors) if (!(lo & a.lo) && !(hi & a.hi)) mobility++;
+    for (const p of anchors) {
+        if (!((a & p.a) | (b & p.b) | (c & p.c) | (d & p.d))) mobility++;
+    }
     const {free: count, regions} = connectivity(board);
     const r = regions || 1;
     // Q=(M01+M02)/2. Productos cruzados enteros por debajo de 2^53.
-    return {num: mobility*64*r + count*anchors.length, den: 2*anchors.length*64*r,
+    return {num: mobility*AREA*r + count*anchors.length, den: 2*anchors.length*AREA*r,
         placements: mobility, free: count, regions};
 }
 
 function optimize({board, catalog, pending, zen = false, topology = false}, emit = () => {}) {
     const start = performance.now();
     const {positions, all, ids} = makeCatalog(catalog);
-    if (ids.size !== 38 || all.length !== 1633) throw new Error('Catálogo ATG inválido');
+    if (ids.size !== 38 || all.length !== 2785) throw new Error('Catálogo ATG inválido');
     let initial = 0n;
     board.forEach((line,r) => line.forEach((value,c) => {
-        if (value) initial |= 1n << BigInt(8*r+c);
+        if (value) initial |= 1n << BigInt(SIDE*r+c);
     }));
     const pieces = pending.map(({index,shape}) => {
         const type = ids.get(shapeKey(shape));
@@ -631,7 +609,7 @@ if (typeof importScripts === 'function') self.onmessage = event => {
 
 <script id="partida-clasica">
 function iniciarClasico() {
-    const boardSize = 8;
+    const boardSize = SIDE;
     let board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
 
     const neonColors = {
@@ -661,7 +639,6 @@ function iniciarClasico() {
     let zen = null;
     const solverButton = document.getElementById('solver');
     const solverStatus = document.getElementById('solverStatus');
-    const solverLogs = document.getElementById('solverLogs');
     const messageDiv = document.getElementById('message');
 
     function invariant(condition, message) {
@@ -688,6 +665,7 @@ function iniciarClasico() {
 
     invariant(Number.isInteger(boardSize) && boardSize > 0, 'El tamaño del tablero debe ser un entero positivo.');
     invariant(gameBoard, 'No se encontró el tablero (#gameBoard).');
+    gameBoard.style.setProperty('--side', boardSize);
     invariant(piecesDiv, 'No se encontró el contenedor de piezas (#pieces).');
     invariant(generateButton, 'No se encontró el botón de generación (#generate).');
     invariant(messageDiv, 'No se encontró el contenedor de mensajes (#message).');
@@ -900,17 +878,9 @@ function iniciarClasico() {
         updateActionButtons();
     }
 
-    // Registro visible y consola. Conserva las 200 líneas más recientes de la ejecución actual.
     function solverLog(level, message) {
-        const line = document.createElement('div');
-        line.className = 'solver-log-line';
-        line.dataset.level = level;
-        line.textContent = level + ' ' + message;
-        const follow = solverLogs.scrollHeight - solverLogs.scrollTop - solverLogs.clientHeight < 24;
-        solverLogs.appendChild(line);
-        while (solverLogs.children.length > 200) solverLogs.removeChild(solverLogs.firstChild);
-        if (follow) solverLogs.scrollTop = solverLogs.scrollHeight;
-        (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.info)(line.textContent);
+        const log = level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.info;
+        log(level + ' ' + message);
     }
 
     function formatQuality(q) {
@@ -994,7 +964,6 @@ function iniciarClasico() {
             if (zen.topology !== topology) return;
             zen.stopped = true;
             zen.cancelSearch?.();
-            zen.cancelCarousel?.();
             solverStatus.textContent = 'Deteniendo ZEN…';
             return;
         }
@@ -1083,8 +1052,6 @@ function iniciarClasico() {
         let placed = 0;
         let charged = false;
         try {
-            solverLogs.replaceChildren();
-            solverLogs.scrollTop = 0;
             solverStatus.textContent = 'Solver: buscando la solución óptima…';
             solverLog('INFO', 'ATG | estado=SEARCHING | motor=DMS | piezas=' +
                 currentPieces.filter(piece => !piece.played).length);
@@ -1110,8 +1077,8 @@ function iniciarClasico() {
             }
             const m = calculateMetrics(simulated);
             const r = m.regions || 1;
-            const numerator = m.placements*64*r + m.free*maxMobility;
-            const denominator = 2*maxMobility*64*r;
+            const numerator = m.placements*AREA*r + m.free*maxMobility;
+            const denominator = 2*maxMobility*AREA*r;
             if (expected.size || !best || numerator*best.den !== best.num*denominator)
                 throw new Error('Calidad del testigo no coincide');
             solverLog('INFO', 'EXACTO | mejora sobre ' + formatQuality(best) + ' | UNSAT | Q exacta=' + best.num + '/' + best.den + ' | prueba=' +
@@ -1284,9 +1251,6 @@ function iniciarClasico() {
                 if (allPlayed) {
                     if (!zen) await wait(100);
                     generatePieces();
-                    if (zen && !zen.stopped && !isGameOver) {
-                        await animatePiecesCarousel(zen, currentPieces);
-                    }
                     if (checkGameOver()) {
                         showGameOver();
                     }
@@ -1413,63 +1377,7 @@ function iniciarClasico() {
         return pieceDiv;
     }
 
-    async function animatePiecesCarousel(session, hand) {
-        if (session.stopped) return;
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            await wait(160);
-            return;
-        }
-        const rect = piecesDiv.getBoundingClientRect();
-        const gap = parseFloat(getComputedStyle(piecesDiv).columnGap) || 8;
-        const slotW = (rect.width - 2 * gap) / 3;
-        const slotH = rect.height;
-        if (!(slotW > 0) || !(slotH > 0)) return;
-        const fillerCount = 9;
-        const reel = [
-            ...hand,
-            ...Array.from({length: fillerCount}, () => pieces[Math.floor(Math.random() * pieces.length)])
-        ];
-        const track = document.createElement('div');
-        track.className = 'carousel-track';
-        track.style.gap = gap + 'px';
-        for (const piece of reel) {
-            const card = buildClassicPieceElement(piece);
-            card.style.width = slotW + 'px';
-            card.style.height = slotH + 'px';
-            track.appendChild(card);
-        }
-        piecesDiv.style.height = slotH + 'px';
-        piecesDiv.classList.add('carousel-open');
-        piecesDiv.replaceChildren(track);
-        const startX = -fillerCount * (slotW + gap);
-        track.style.transform = `translate3d(${startX}px, 0, 0)`;
-        void track.offsetWidth;
-        const durationMs = 760;
-        await new Promise(resolve => {
-            let done = false;
-            const finishAnim = () => {
-                if (done) return;
-                done = true;
-                session.cancelCarousel = null;
-                clearTimeout(timer);
-                track.removeEventListener('transitionend', finishAnim);
-                resolve();
-            };
-            session.cancelCarousel = finishAnim;
-            const timer = setTimeout(finishAnim, durationMs + 90);
-            track.addEventListener('transitionend', finishAnim);
-            track.style.transition = `transform ${durationMs}ms cubic-bezier(0.16, 1, 0.3, 1)`;
-            track.style.transform = 'translate3d(0, 0, 0)';
-        });
-        displayPieces();
-        if (session.stopped) return;
-        for (const child of piecesDiv.children) child.classList.add('landed');
-        await wait(200);
-    }
-
     function displayPieces() {
-        piecesDiv.classList.remove('carousel-open');
-        piecesDiv.style.height = '';
         piecesDiv.innerHTML = '';
         currentPieces.forEach((piece, index) => {
             const pieceDiv = buildClassicPieceElement(piece);
@@ -1570,7 +1478,6 @@ function iniciarClasico() {
     generateButton.addEventListener('click', () => {
         if (isTransitioning || isSolving) return;
         solverStatus.textContent = '';
-        solverLogs.replaceChildren();
         solverLog('INFO', 'ATG | estado=IDLE');
         board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
         selectedPieceIndex = null;
