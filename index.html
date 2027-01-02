@@ -304,7 +304,9 @@ h1 {
 .game-actions .button { width: 100%; padding-inline: 6px; }
 .solver-button { background: #355f4e; border-color: #58a887; }
 .solver-button:hover { background: #40755f; }
-.solver-button span { color: #b5ead2; font-size: .83rem; white-space: nowrap; }
+.solver-button[aria-pressed="true"] { background: #62412e; border-color: #f6c453; }
+.solver-button:disabled { cursor: not-allowed; }
+#pieces .free-choice { grid-area: 1 / 1 / -1 / -1; cursor: default; }
 .solver-status { margin: 0; font-size: .8rem; color: var(--muted); max-width: 560px; }
 .solver-status:empty { display: none; }
 
@@ -335,7 +337,7 @@ h1 {
                 <div id="pieces" class="pieces" role="group" aria-label="Terna disponible"></div>
                 <div class="game-actions">
                     <button id="generate" class="button">Reiniciar partida</button>
-                    <button id="solver" class="button solver-button" type="button">Solver <span>−50 %</span></button>
+                    <button id="solver" class="button solver-button" type="button" aria-pressed="false" title="Elige libremente las piezas hasta R = 1. El avance corresponde a la profundidad actual.">Exhaustivo libre · R = 1</button>
                     <button id="zen" class="button" type="button" aria-pressed="false">ZEN · M02 &gt; 50 % · Sin costo</button>
                     <button id="zenTopology" class="button" type="button" aria-pressed="false" disabled>ZEN topológico · R = 1 · Sin costo</button>
                 </div>
@@ -362,7 +364,6 @@ h1 {
                         <div><dt>Colocación</dt><dd id="scorePlacement">—</dd></div>
                         <div><dt>Bonificación ATG</dt><dd id="scoreBonus">—</dd></div>
                         <div><dt>Filas / columnas</dt><dd id="scoreLines">—</dd></div>
-                        <div><dt>Último costo Solver</dt><dd id="solverCost">—</dd></div>
                     </dl>
                 </section>
                 <section class="metric metric-mobility" aria-labelledby="mobilityTitle">
@@ -464,7 +465,7 @@ function popcount(x) {
 }
 
 function makeCatalog(shapes) {
-    const positions = shapes.map(shape => {
+    const positions = shapes.map((shape,id) => {
         const result = [];
         for (let row = 0; row <= SIDE-shape.length; row++) {
             for (let col = 0; col <= SIDE-shape[0].length; col++) {
@@ -472,11 +473,7 @@ function makeCatalog(shapes) {
                 shape.forEach((line, r) => line.forEach((value, c) => {
                     if (value) mask |= 1n << BigInt(SIDE*(row+r)+col+c);
                 }));
-                result.push({row, col, mask,
-                    a: Number(mask & 0xffffffffn)|0,
-                    b: Number((mask >> 32n) & 0xffffffffn)|0,
-                    c: Number((mask >> 64n) & 0xffffffffn)|0,
-                    d: Number(mask >> 96n)|0});
+                result.push({id,row,col,mask});
             }
         }
         return result;
@@ -484,43 +481,123 @@ function makeCatalog(shapes) {
     return {positions, all: positions.flat(), ids: new Map(shapes.map((s,i) => [shapeKey(s),i]))};
 }
 
-function connectivity(board, components) {
+function componentOf(free) {
+    let component = free & -free;
+    while (true) {
+        const expanded = component | ((((component & ~COLS[0]) >> 1n) |
+            ((component & ~COLS[SIDE-1]) << 1n) | (component >> STRIDE) | (component << STRIDE)) & free);
+        if (expanded === component) return component;
+        component = expanded;
+    }
+}
+
+function connectivity(board) {
     const free = FULL ^ board;
     let todo = free, regions = 0;
     while (todo) {
         regions++;
-        let component = todo & -todo;
-        while (true) {
-            const expanded = component | ((((component & ~COLS[0]) >> 1n) |
-                ((component & ~COLS[SIDE-1]) << 1n) | (component >> STRIDE) | (component << STRIDE)) & todo);
-            if (expanded === component) break;
-            component = expanded;
-        }
-        components?.push(component);
-        todo ^= component;
+        todo ^= componentOf(todo);
     }
     const count = popcount(free);
     return {num: count, den: AREA*(regions || 1), free: count, regions};
 }
 
-function evaluate(board, anchors) {
-    // Cuatro palabras de 32 bits cubren las 100 casillas sin perder precisión.
-    const a = Number(board & 0xffffffffn)|0;
-    const b = Number((board >> 32n) & 0xffffffffn)|0;
-    const c = Number((board >> 64n) & 0xffffffffn)|0;
-    const d = Number(board >> 96n)|0;
-    let mobility = 0;
-    for (const p of anchors) {
-        if (!((a & p.a) | (b & p.b) | (c & p.c) | (d & p.d))) mobility++;
+// Profundización iterativa con las 38 formas, sin terna ni límite de tiempo.
+// El catálogo es conexo por lados. Una última pieza sin borrado solo puede
+// resolver R > 1 si extingue una de las dos últimas componentes.
+function solveFree(initial, all, emit) {
+    if (connectivity(initial).regions <= 1) return {plan:[]};
+    const byMask = new Map();
+    const finishers = LINES.map(() => new Map());
+    for (const p of all) {
+        byMask.set(p.mask,p);
+        p.lines = [];
+        LINES.forEach((line,i) => {
+            const part = line & p.mask;
+            if (!part) return;
+            p.lines.push(line);
+            const index = finishers[i];
+            if (!index.has(part)) index.set(part,[]);
+            index.get(part).push(p);
+        });
     }
-    const {free: count, regions} = connectivity(board);
-    const r = regions || 1;
-    // Q=(M01+M02)/2. Productos cruzados enteros por debajo de 2^53.
-    return {num: mobility*AREA*r + count*anchors.length, den: 2*anchors.length*AREA*r,
-        placements: mobility, free: count, regions};
+    function apply(state,p) {
+        const filled = state | p.mask;
+        let removed = 0n;
+        for (const line of p.lines) if ((filled & line) === line) removed |= line;
+        return filled & ~removed;
+    }
+    function lastMove(state) {
+        const free = FULL ^ state;
+        const first = componentOf(free);
+        const other = free ^ first;
+        if (other && componentOf(other) === other) {
+            for (const part of [first,other]) {
+                const p = byMask.get(part);
+                if (p && connectivity(apply(state,p)).regions === 1) return p;
+            }
+        }
+        // Para borrar una línea la pieza debe cubrir exactamente sus huecos.
+        for (let i=0; i<LINES.length; i++) {
+            const list = finishers[i].get(free & LINES[i]);
+            if (!list) continue;
+            for (const p of list) {
+                if (!(state & p.mask) && connectivity(apply(state,p)).regions === 1) return p;
+            }
+        }
+        return null;
+    }
+    const path = [];
+    const failed = new Map();
+    const start = performance.now();
+    let calls = 0, depth = 0, lastReport = start;
+    function report(fraction, solved=false) {
+        lastReport = performance.now();
+        emit('progress',{depth, fraction, solved, calls, seconds:(lastReport-start)/1000});
+    }
+    // Cada rama recibe la misma fracción del intervalo de su padre.
+    // Solo se acreditan ramas agotadas o descartadas con prueba.
+    function visit(state,left,candidates,base,span) {
+        if ((++calls & 1023) === 0 && performance.now()-lastReport >= 120) report(base);
+        if (left === 1) {
+            const p = lastMove(state);
+            if (!p) return false;
+            path.push(p);
+            return true;
+        }
+        if ((failed.get(state) || 0) >= left) return false;
+        const legal = candidates.filter(p => !(state & p.mask));
+        const next = legal.map(p => apply(state,p));
+        const share = span / legal.length;
+        let done = 0;
+        // Se prueban primero los borrados. Sin borrado, ningún anclaje
+        // previamente bloqueado puede desbloquearse.
+        for (const clears of [true,false]) {
+            for (let i=0; i<legal.length; i++) {
+                const p = legal[i];
+                if ((next[i] !== (state | p.mask)) !== clears) continue;
+                path.push(p);
+                if (visit(next[i],left-1,clears ? all : legal,base+share*done,share)) return true;
+                path.pop();
+                done++;
+            }
+        }
+        // Acotar la memoria solo obliga a recalcular estados. No corta la búsqueda.
+        if (failed.size >= 300000) failed.clear();
+        failed.set(state,left);
+        return false;
+    }
+    for (depth=1; ; depth++) {
+        report(0);
+        if (visit(initial,depth,all,0,1)) {
+            report(1,true);
+            return {plan:path.map(({id,row,col})=>({id,row,col})),calls,seconds:(performance.now()-start)/1000};
+        }
+        report(1);
+    }
 }
 
-function optimize({board, catalog, pending, zen = false, topology = false}, emit = () => {}) {
+function optimize({board, catalog, pending, free = false, topology = false}, emit = () => {}) {
     const start = performance.now();
     const {positions, all, ids} = makeCatalog(catalog);
     if (ids.size !== 38 || all.length !== 2785) throw new Error('Catálogo ATG inválido');
@@ -528,6 +605,7 @@ function optimize({board, catalog, pending, zen = false, topology = false}, emit
     board.forEach((line,r) => line.forEach((value,c) => {
         if (value) initial |= 1n << BigInt(SIDE*r+c);
     }));
+    if (free) return solveFree(initial,all,emit);
     const pieces = pending.map(({index,shape}) => {
         const type = ids.get(shapeKey(shape));
         if (type === undefined) throw new Error('Pieza desconocida');
@@ -566,7 +644,7 @@ function optimize({board, catalog, pending, zen = false, topology = false}, emit
                 return regions === 1;
             }
             terminals++;
-            const q = zen ? connectivity(state) : evaluate(state, all);
+            const q = connectivity(state);
             if (!best || q.num*best.den > best.num*q.den) {
                 best = q; bestPath = path.slice(); improvements++;
                 emit('improvement', {best, stats:stats()});
@@ -679,11 +757,10 @@ function iniciarClasico() {
     const metricUI = Object.fromEntries(metricIds.map(id => [id, document.getElementById(id)]));
     let previousMetrics = null;
     let scoreCents = 0;
-    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines', 'solverCost']
+    const scoreUI = Object.fromEntries(['scoreTotal', 'scoreLast', 'scorePlacement', 'scoreBonus', 'scoreLines']
         .map(id => [id, document.getElementById(id)]));
     let isTransitioning = false;
     let isSolving = false;
-    const SOLVER_STEP_MS = 2000;
 
     // Anclajes posibles en un tablero vacío, derivados del catálogo vigente.
     const maxMobility = pieces.reduce((sum, piece) =>
@@ -821,7 +898,6 @@ function iniciarClasico() {
 
     function resetScore() {
         scoreCents = 0;
-        scoreUI.solverCost.textContent = '—';
         renderScore();
     }
 
@@ -869,8 +945,10 @@ function iniciarClasico() {
         topologyButton.setAttribute('aria-pressed', String(topological));
         gameBoard.classList.toggle("zen-active", Boolean(zen));
         generateButton.disabled = isTransitioning || isSolving;
-        solverButton.disabled = isTransitioning || isSolving || isGameOver ||
-            !currentPieces.some(piece => !piece.played);
+        const free = Boolean(zen?.free);
+        solverButton.disabled = !free && (busy || !(previousMetrics?.regions > 1));
+        solverButton.setAttribute('aria-pressed',String(free));
+        solverButton.textContent = free ? 'Detener · 0 %' : 'Exhaustivo libre · R = 1';
     }
 
     function setTransitioning(active) {
@@ -883,11 +961,7 @@ function iniciarClasico() {
         log(level + ' ' + message);
     }
 
-    function formatQuality(q) {
-        return q ? (100*q.num/q.den).toFixed(8) + '%' : '—';
-    }
-
-    function requestOptimalPlan(session = null) {
+    function requestOptimalPlan(session) {
         return new Promise((resolve, reject) => {
             // Worker independiente: el navegador puede pintar y recibir eventos mientras calcula.
             // El motor corre en un hilo aparte para no bloquear la interfaz.
@@ -911,14 +985,9 @@ function iniciarClasico() {
             worker.onerror = event => finish(reject, new Error(event.message || 'Error del motor DMS'));
             worker.onmessageerror = () => finish(reject, new Error('Respuesta ilegible del motor DMS'));
             worker.onmessage = ({data}) => {
-                const {type, best, stats} = data;
-                if (session && (type === 'progress' || type === 'improvement')) return;
-                if (type === 'improvement') {
-                    solverStatus.textContent = 'Solver: optimizando · ' + formatQuality(best);
-                    solverLog('INFO', 'DMS | mejora=' + formatQuality(best) + ' | SAT | estados=' + stats.states);
-                } else if (type === 'progress') {
-                    solverLog('INFO', 'THINK | estados=' + stats.states + ' | cache=' + stats.hits +
-                        ' | mejor=' + formatQuality(best) + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
+                const {type} = data;
+                if (type === 'progress' && session.free) {
+                    reportFree(data);
                 } else if (type === 'result') {
                     finish(resolve, data);
                 } else if (type === 'error') {
@@ -927,11 +996,11 @@ function iniciarClasico() {
             };
             try {
                 worker.postMessage({
-                    zen: Boolean(session),
+                    free: Boolean(session.free),
                     topology: Boolean(session?.topology),
                     board: board.map(row => row.map(cell => cell !== null)),
                     catalog: pieces.map(piece => piece.shape),
-                    pending: currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
+                    pending: session.free ? [] : currentPieces.map((piece,index) => ({index,shape:piece.shape,played:piece.played}))
                         .filter(piece => !piece.played)
                 });
             } catch (error) { finish(reject, error); }
@@ -948,6 +1017,10 @@ function iniciarClasico() {
         displayPieces();
         const piece = currentPieces[index];
         if (!piece || piece.played || !canPlacePiece(piece, row, col)) throw new Error('Plan ZEN inválido');
+        await blinkPiece(piece,row,col);
+    }
+
+    async function blinkPiece(piece,row,col) {
         drawGhost(piece, row, col, true);
         try {
             for (let phase = 0; phase < 2 * ZEN_BLINKS && !zen.stopped; phase++) {
@@ -1034,89 +1107,78 @@ function iniciarClasico() {
         }
     }
 
-    function chargeSolver() {
-        const before = scoreCents;
-        // Redondear el saldo hacia arriba: un saldo positivo nunca llega a cero.
-        scoreCents = Math.ceil(scoreCents / 2);
-        const charge = before - scoreCents;
-        scoreUI.solverCost.textContent = charge ? '−' + metricFormat.format(charge / 100) : metricFormat.format(0);
-        renderScore();
-        return charge;
+    function reportFree({depth,fraction,solved,calls,seconds}) {
+        const pct = Math.floor(1000*fraction)/10;
+        const step = 'Prof. ' + depth + ' · ' + pct.toLocaleString('es-AR') + ' %';
+        solverButton.textContent = 'Detener · ' + step;
+        solverStatus.textContent = solved ? 'Mínimo certificado · ' + depth + ' piezas' :
+            'Búsqueda libre · ' + step + ' · Profundidades descartadas: ' + (depth-1);
+        if (fraction === 1) solverLog('INFO', 'LIBRE | profundidad=' + depth +
+            ' | ' + (solved ? 'ÓPTIMO' : 'UNSAT') + ' | nodos=' + calls + ' | segundos=' + seconds.toFixed(3));
     }
 
     async function runSolver() {
-        if (isGameOver || isTransitioning || isSolving) return;
+        if (zen?.free) {
+            zen.stopped = true;
+            zen.cancelSearch?.();
+            solverStatus.textContent = 'Deteniendo búsqueda libre…';
+            return;
+        }
+        if (isSolving || isTransitioning || isGameOver || previousMetrics.regions <= 1) return;
+        zen = {free:true, stopped:false};
         isSolving = true;
+        selectedPieceIndex = null;
+        refreshBoardView();
+        displayPieces();
         updateActionButtons();
-        let charge = 0;
         let placed = 0;
-        let charged = false;
         try {
-            solverStatus.textContent = 'Solver: buscando la solución óptima…';
-            solverLog('INFO', 'ATG | estado=SEARCHING | motor=DMS | piezas=' +
-                currentPieces.filter(piece => !piece.played).length);
-            const result = await requestOptimalPlan();
-            const {plan, best, stats, proof} = result;
-            solverLog('INFO', 'DMS | visitas=' + stats.calls + ' | estados=' + stats.states +
-                ' | cache=' + stats.hits + ' | finales=' + stats.terminals);
-            solverLog('INFO', 'DMS | mejoras=' + stats.improvements + ' | tiempo=' + stats.seconds.toFixed(3) + 's');
-            if (!plan || !plan.length) {
-                solverLog('WARN', 'EXACTO | ' + (plan ? 'sin piezas pendientes' : 'UNSAT') + ' | sin descuento');
-                solverStatus.textContent = plan ? 'No quedan piezas pendientes.' :
-                    'No hay solución completa para las piezas pendientes. Sin descuento.';
-                return;
-            }
-            // Comprobar el testigo completo sobre una copia antes de cobrar.
+            solverStatus.textContent = 'Buscando el mínimo hasta R = 1…';
+            const result = await requestOptimalPlan(zen);
+            if (zen.stopped) return;
+            const {plan} = result;
+            // Verificar la ruta con las reglas de la interfaz antes de tocar el tablero.
             let simulated = cloneBoard(board);
-            const expected = new Set(currentPieces.map((piece,index) => piece.played ? -1 : index).filter(i => i >= 0));
-            for (const {index,row,col} of plan) {
-                if (!expected.delete(index) || !Number.isInteger(row) || !Number.isInteger(col) || row < 0 || col < 0 ||
-                    !canPlaceOnBoard(simulated,currentPieces[index],row,col))
-                    throw new Error('Testigo DMS inválido');
-                simulated = placeAndClearOnBoard(simulated,currentPieces[index],row,col);
+            for (const {id,row,col} of plan) {
+                if (!canPlaceOnBoard(simulated,pieces[id],row,col)) throw Error('Posición inválida');
+                simulated = placeAndClearOnBoard(simulated,pieces[id],row,col);
             }
-            const m = calculateMetrics(simulated);
-            const r = m.regions || 1;
-            const numerator = m.placements*AREA*r + m.free*maxMobility;
-            const denominator = 2*maxMobility*AREA*r;
-            if (expected.size || !best || numerator*best.den !== best.num*denominator)
-                throw new Error('Calidad del testigo no coincide');
-            solverLog('INFO', 'EXACTO | mejora sobre ' + formatQuality(best) + ' | UNSAT | Q exacta=' + best.num + '/' + best.den + ' | prueba=' +
-                (proof === 'cota100' ? 'cota 100%' : 'estados agotados'));
-            solverLog('INFO', 'ATG | estado=OPTIMAL | M01=' + m.mobility.toFixed(4) + '% | M02=' +
-                m.connectivity.toFixed(4) + '% | Q=' + formatQuality(best));
-            charge = chargeSolver();
-            charged = true;
-            solverLog('INFO', 'COSTO | descuento=' + (charge/100).toFixed(2) + ' | saldo=' + (scoreCents/100).toFixed(2));
-            for (const {index, row, col} of plan) {
-                selectedPieceIndex = index;
-                displayPieces();
-                drawGhost(currentPieces[index], row, col, true);
-                solverStatus.textContent = 'Solver: pieza ' + (placed + 1) + ' de ' + plan.length;
-                await new Promise(resolve => setTimeout(resolve, SOLVER_STEP_MS));
-                if (!await handleCellClick(row, col, true)) throw new Error('Trayectoria inválida');
+            if (measureRegions(simulated).regions !== 1) throw Error('La ruta no llega a R = 1');
+            for (const {id,row,col} of plan) {
+                if (zen.stopped) break;
+                solverButton.textContent = 'Detener · ' + (placed+1) + '/' + plan.length;
+                solverStatus.textContent = 'Búsqueda 100 % · Mínimo: ' + plan.length +
+                    ' · Colocando ' + (placed+1) + ' de ' + plan.length;
+                const piece = pieces[id];
+                const card = buildClassicPieceElement(piece);
+                card.classList.add('selected','free-choice');
+                piecesDiv.replaceChildren(card);
+                await blinkPiece(piece,row,col);
+                if (zen.stopped) break;
+                refreshBoardView();
+                placePieceAt(piece,row,col);
+                await checkAndClearLines();
                 placed++;
+                updateMetrics();
+                updateRisk();
+                if (placed < plan.length && !zen.stopped) await wait(ZEN_PAUSE_MS);
             }
-            solverStatus.textContent = 'Solver completado: ' + placed + ' piezas · costo ' +
-                metricFormat.format(charge / 100) + ' pts.';
-            solverLog('INFO', 'ATG | estado=COMPLETED');
+            solverStatus.textContent = '100 % · R = 1 · Mínimo certificado: ' + placed +
+                (placed === 1 ? ' pieza' : ' piezas');
         } catch (error) {
-            solverLog('ERROR', 'ATG | ' + error.message);
-            // Una falla antes de colocar la primera pieza no tiene costo.
-            if (charged && !placed) {
-                scoreCents += charge;
-                scoreUI.solverCost.textContent = '—';
-                renderScore();
-            }
-            solverStatus.textContent = placed ? 'Solver interrumpido.' : 'Solver interrumpido. Sin descuento.';
+            solverLog('ERROR','LIBRE | ' + error.message);
+            solverStatus.textContent = 'Búsqueda interrumpida · ' + error.message;
         } finally {
-            selectedPieceIndex = null;
+            if (zen.stopped) solverStatus.textContent = 'Detenido · Piezas colocadas: ' + placed;
+            zen = null;
             isSolving = false;
             refreshBoardView();
             displayPieces();
+            if (placed && checkGameOver()) showGameOver();
             updateActionButtons();
         }
     }
+
 
     function initializeBoard() {
         gameBoard.innerHTML = '';
@@ -1238,12 +1300,8 @@ function iniciarClasico() {
                 if (!zen) {
                     const after = updateMetrics();
                     updateRisk();
-                    if (assisted) {
-                        renderScore({placementCents: 0, bonusCents: 0, totalCents: 0, ...cleared});
-                    } else {
-                        solverStatus.textContent = '';
-                        applyScore(before, after, cleared);
-                    }
+                    solverStatus.textContent = '';
+                    applyScore(before, after, cleared);
                 }
 
                 const allPlayed = currentPieces.every(pieceOption => pieceOption.played);
