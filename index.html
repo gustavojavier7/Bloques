@@ -1025,12 +1025,12 @@ function iniciarClasico() {
         });
     }
 
-    const ZEN_HALF_PERIOD_MS = 150; // 300 ms por ciclo (3⅓ Hz).
+    const ZEN_HALF_PERIOD_MS = 90;
     const ZEN_BLINKS = 5;
     const ZEN_PAUSE_MS = 330;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-    const POINTER_SPEED = 300; // Velocidad media sobre la curva, en píxeles CSS por segundo.
+    const POINTER_SPEED = 768; // Velocidad media sobre la curva, en píxeles CSS por segundo.
     const pointer = document.getElementById('botPointer');
 
     function center(element) {
