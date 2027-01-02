@@ -321,8 +321,8 @@ h1 {
     position: fixed;
     top: 0;
     left: 0;
-    width: 16px;
-    height: 16px;
+    width: 32px;
+    height: 32px;
     overflow: visible;
     pointer-events: none;
     z-index: 1000;
@@ -1030,7 +1030,7 @@ function iniciarClasico() {
     const ZEN_PAUSE_MS = 330;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-    const POINTER_SPEED = 30; // Píxeles CSS por segundo.
+    const POINTER_SPEED = 75; // Velocidad media sobre la curva, en píxeles CSS por segundo.
     const pointer = document.getElementById('botPointer');
 
     function center(element) {
@@ -1038,11 +1038,40 @@ function iniciarClasico() {
         return {x:rect.left + rect.width/2, y:rect.top + rect.height/2};
     }
 
+    function pointerCurve(start, end, time) {
+        const {x,y} = start;
+        const dx = end.x-x, dy = end.y-y;
+        const distance = Math.hypot(dx,dy);
+        // Curvar hacia el interior de la pantalla y limitar el desvío en viajes largos.
+        const side = dx*(innerHeight/2-y) - dy*(innerWidth/2-x) < 0 ? -1 : 1;
+        const bend = distance ? side * Math.min(.18, 80/distance) : 0;
+        const control = (along,offset) => ({
+            x:x+along*dx-offset*bend*dy,
+            y:y+along*dy+offset*bend*dx
+        });
+        const a = control(.28,1), b = control(.72,.65);
+        function point(t) {
+            const u = 1-t;
+            return {
+                x:u*u*u*x + 3*u*u*t*a.x + 3*u*t*t*b.x + t*t*t*end.x,
+                y:u*u*u*y + 3*u*u*t*a.y + 3*u*t*t*b.y + t*t*t*end.y
+            };
+        }
+        // Medir el arco para que el desvío no aumente la velocidad media.
+        let length = 0, previous = start;
+        for (let i=1; i<=32; i++) {
+            const p = point(i/32);
+            length += Math.hypot(p.x-previous.x,p.y-previous.y);
+            previous = p;
+        }
+        return {end,point,time,duration:1000*length/POINTER_SPEED};
+    }
+
     function movePointer(target, carriedPiece = null) {
         const session = zen;
         const button = session.free ? solverButton : session.topology ? topologyButton : zenButton;
         const pos = session.pointer ??= center(button);
-        let lastTime, frame, hovered = null;
+        let curve, frame, hovered = null;
         return new Promise(resolve => {
             function finish() {
                 cancelAnimationFrame(frame);
@@ -1053,16 +1082,16 @@ function iniciarClasico() {
             session.cancelMotion = finish;
             if (carriedPiece) gameBoard.classList.add('carrying');
             function tick(time) {
-                // Recalcular el destino si se desplaza la página o cambia el diseño.
-                const {x,y} = center(target);
-                const dx = x-pos.x, dy = y-pos.y;
-                const distance = Math.hypot(dx,dy);
-                const step = POINTER_SPEED * Math.min(100,time-(lastTime ?? time))/1000;
-                lastTime = time;
-                const arrived = distance <= step;
-                const fraction = arrived ? 1 : step/distance;
-                pos.x += dx*fraction;
-                pos.y += dy*fraction;
+                const end = center(target);
+                if (!curve || end.x !== curve.end.x || end.y !== curve.end.y) {
+                    curve = pointerCurve(pos,end,time);
+                }
+                const t = curve.duration ? Math.min(1,(time-curve.time)/curve.duration) : 1;
+                const arrived = t === 1;
+                // Aceleración y frenado suaves, con velocidad cero en los extremos.
+                const p = arrived ? end : curve.point(t*t*(3-2*t));
+                pos.x = p.x;
+                pos.y = p.y;
                 pointer.style.transform = 'translate3d('+pos.x+'px,'+pos.y+'px,0)';
                 pointer.removeAttribute('hidden');
                 if (carriedPiece) {
