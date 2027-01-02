@@ -41,15 +41,20 @@ nav>*:hover{color:white}
 .cell.ghost:after{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--active) 46%,transparent);border:2px solid var(--active);border-radius:inherit}
 .cell.bad:after{background:#ff526a70;border-color:#ff7287}
 .cell.clearing{background:#fff;transition:background .18s}
-aside{display:grid;gap:16px}
-.card,dialog{background:#151f2d;border:1px solid var(--line);border-radius:16px;padding:20px}
+aside{display:grid;gap:16px;min-width:0}
+.card,dialog{background:#151f2d;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
 .turn{border-top:3px solid var(--active)}
 h2{font:bold 23px system-ui;letter-spacing:-.7px;color:var(--active)}
 #count{font-size:14px}
-#tray{grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 12px}
+#tray{grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 12px;width:100%;max-width:100%;min-width:0}
 .slot{display:grid;place-items:center;background:#101924;aspect-ratio:1;border:1px solid var(--line);border-radius:10px;color:var(--dim);min-width:0}
 .slot:disabled{cursor:default}
 .slot.selected,.slot:enabled:hover{border-color:var(--active);background:#203444}
+#tray.carousel-open{display:block;overflow:hidden;position:relative;width:100%;max-width:100%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%)}
+.carousel-track{display:flex;align-items:stretch;gap:8px;width:max-content;will-change:transform}
+.carousel-track .slot{flex:0 0 auto;aspect-ratio:auto;border-color:color-mix(in srgb,var(--active) 45%,var(--line))}
+@keyframes slotLand{0%{border-color:var(--active);box-shadow:0 0 0 1px var(--active),inset 0 0 14px color-mix(in srgb,var(--active) 28%,transparent)}100%{border-color:var(--line);box-shadow:none}}
+.slot.landed{animation:slotLand .36s ease-out}
 .piece{gap:2px}
 .block{width:var(--size);height:var(--size);--tone:var(--active);box-shadow:inset 0 -2px #0002}
 #status,.players,#log{color:var(--dim);font-size:14px}
@@ -75,7 +80,7 @@ main{max-width:560px;padding:0 6px 20px}
 header{gap:6px;margin-bottom:12px;padding:12px 0}
 header svg{width:23px}h1{font-size:20px}.badge{display:none}
 nav{gap:1px}nav>*,#reset{font-size:12px;padding:6px}
-.layout{grid-template-columns:1fr;gap:12px}
+.layout{grid-template-columns:minmax(0,1fr);gap:12px}
 .arena{width:min(100%,57svh)}
 .arena .strip{margin-bottom:6px}
 .card{padding:12px}
@@ -105,7 +110,7 @@ h2{font-size:19px}
 <header>
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#51dfbc" d="M1 1h14v14H1zm0 18h14v14H1zm18 0h14v14H19z"/><path fill="#ff9968" d="M19 1h14v14H19z"/></svg>
     <h1>Bloques</h1><span class="badge">Duelo</span>
-    <nav><a href="?modo=clasico">Clásico</a><button id="help">Reglas</button><button id="reset">↻ Reiniciar</button></nav>
+    <nav><a href="#clasico" data-modo="clasico">Clásico</a><button id="help">Reglas</button><button id="reset">↻ Reiniciar</button></nav>
 </header>
 <section class="layout">
     <div class="arena">
@@ -471,13 +476,36 @@ h1 {
 :is(#zen, #zenTopology):is(:hover:not(:disabled), [aria-pressed="true"]) { background: #524780; }
 #zenTopology:disabled { cursor: not-allowed; }
 .zen-active .cell { transition: none; }
+#pieces.carousel-open {
+    display: block;
+    overflow: hidden;
+    position: relative;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
+#pieces .carousel-track {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    will-change: transform;
+}
+#pieces .carousel-track .piece {
+    flex: 0 0 auto;
+    border-color: rgba(147, 133, 215, 0.45);
+    cursor: default;
+}
+@keyframes pieceLand {
+    0% { border-color: #9385d7; background: #2d2a49; }
+    100% { border-color: transparent; background: var(--container-bg); }
+}
+#pieces .piece.landed { animation: pieceLand .38s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
     .zen-active:not(.zen-green) .cell.preview-valid { box-shadow: none; }
 }
 </style>
 <main class="container">
         <header class="game-header">
-            <h1>Bloques · Clásico</h1><a href="?modo=duelo" style="color:#58d6a5">Volver al duelo</a>
+            <h1>Bloques · Clásico</h1><a href="#duelo" data-modo="duelo" style="color:#58d6a5">Volver al duelo</a>
             <div class="score-total">
                 <span>Puntaje</span>
                 <strong id="scoreTotal" aria-live="polite">0,00</strong>
@@ -930,6 +958,9 @@ function iniciarDuelo() {
             tile.disabled = g.finished || !g.human || g.busy;
             tile.setAttribute('aria-label',String.fromCharCode(65+i%8)+(1+(i>>3))+(tone==null?' libre, región '+(region+1):' ocupada'));
         });
+        $('tray').classList.remove('carousel-open');
+        $('tray').style.height = '';
+        $('tray').style.width = '';
         $('tray').replaceChildren();
         g.hand.forEach((id,slot)=>{
             const btn = document.createElement('button');
@@ -938,19 +969,8 @@ function iniciarDuelo() {
             btn.setAttribute('aria-pressed',String(slot===g.selected));
             if (id===null) btn.textContent = '✓';
             else {
-                const shape = shapes[id];
-                const piece = document.createElement('span');
-                piece.className = 'piece';
-                const width = shape[0].length;
-                piece.style.gridTemplateColumns = 'repeat('+width+',1fr)';
-                piece.style.setProperty('--size','min(3.2vw,'+Math.min(17,Math.floor(68/Math.max(width,shape.length))-2)+'px)');
-                btn.setAttribute('aria-label','Pieza '+(slot+1)+' · '+shape.map(row=>row.join('')).join(' / '));
-                for (const filled of shape.flat()) {
-                    const square = document.createElement('i');
-                    if (filled) square.className = 'block';
-                    piece.append(square);
-                }
-                btn.append(piece);
+                btn.setAttribute('aria-label','Pieza '+(slot+1)+' · '+shapes[id].map(row=>row.join('')).join(' / '));
+                btn.append(buildPieceElement(id));
             }
             btn.onclick = ()=>{
                 g.selected = g.selected===slot ? null : slot;
@@ -960,6 +980,72 @@ function iniciarDuelo() {
             };
             $('tray').append(btn);
         });
+    }
+
+    function buildPieceElement(id) {
+        const shape = shapes[id];
+        const piece = document.createElement('span');
+        piece.className = 'piece';
+        const width = shape[0].length;
+        piece.style.gridTemplateColumns = 'repeat('+width+',1fr)';
+        piece.style.setProperty('--size','min(3.2vw,'+Math.min(17,Math.floor(68/Math.max(width,shape.length))-2)+'px)');
+        for (const filled of shape.flat()) {
+            const square = document.createElement('i');
+            if (filled) square.className = 'block';
+            piece.append(square);
+        }
+        return piece;
+    }
+
+    async function animateBotDeal(g, hand) {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            await pause(180);
+            return;
+        }
+        const tray = $('tray');
+        const rect = tray.getBoundingClientRect();
+        const gap = parseFloat(getComputedStyle(tray).columnGap) || 8;
+        const slotW = (rect.width - 2 * gap) / 3;
+        if (!(slotW > 0)) return;
+        const fillerCount = 9;
+        const reel = [...hand, ...Array.from({length: fillerCount}, () => Math.floor(Math.random() * shapes.length))];
+        const track = document.createElement('div');
+        track.className = 'carousel-track';
+        track.style.gap = gap + 'px';
+        for (const id of reel) {
+            const cell = document.createElement('div');
+            cell.className = 'slot';
+            cell.style.width = slotW + 'px';
+            cell.style.height = slotW + 'px';
+            cell.append(buildPieceElement(id));
+            track.append(cell);
+        }
+        tray.style.width = rect.width + 'px';
+        tray.style.height = slotW + 'px';
+        tray.classList.add('carousel-open');
+        tray.replaceChildren(track);
+        const startX = -fillerCount * (slotW + gap);
+        track.style.transform = 'translate3d(' + startX + 'px,0,0)';
+        void track.offsetWidth;
+        const durationMs = 780;
+        await new Promise(resolve => {
+            let done = false;
+            const finishAnim = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                track.removeEventListener('transitionend', finishAnim);
+                resolve();
+            };
+            const timer = setTimeout(finishAnim, durationMs + 90);
+            track.addEventListener('transitionend', finishAnim);
+            track.style.transition = 'transform ' + durationMs + 'ms cubic-bezier(0.16, 1, 0.3, 1)';
+            track.style.transform = 'translate3d(0,0,0)';
+        });
+        if (g !== game) return;
+        render();
+        for (const child of tray.children) child.classList.add('landed');
+        await pause(220);
     }
 
     function preview(mask,bad=false) {
@@ -1022,13 +1108,19 @@ function iniciarDuelo() {
             return;
         }
         g.human = false;
+        g.busy = true;
         const {hand,plan} = deal(g.board,false);
         g.hand = hand;
+        $('status').textContent = 'El bot está recibiendo su terna…';
+        render();
+        const route = botPlan(g.board,hand,plan);
+        await animateBotDeal(g, hand);
+        g.busy = false;
+        if (g!==game) return;
         $('status').textContent = 'El bot busca cómo reducir las regiones.';
         render();
-        await pause(240);
+        await pause(180);
         if (g!==game) return;
-        const route = botPlan(g.board,hand,plan);
         for (const step of route) {
             g.selected = step.slot;
             $('status').textContent = 'El bot está colocando una pieza.';
@@ -1448,6 +1540,7 @@ function iniciarClasico() {
             if (zen.topology !== topology) return;
             zen.stopped = true;
             zen.cancelSearch?.();
+            zen.cancelCarousel?.();
             solverStatus.textContent = 'Deteniendo ZEN…';
             return;
         }
@@ -1737,6 +1830,9 @@ function iniciarClasico() {
                 if (allPlayed) {
                     if (!zen) await wait(100);
                     generatePieces();
+                    if (zen && !zen.stopped && !isGameOver) {
+                        await animatePiecesCarousel(zen, currentPieces);
+                    }
                     if (checkGameOver()) {
                         showGameOver();
                     }
@@ -1843,31 +1939,91 @@ function iniciarClasico() {
     }
 
     // --- FUNCIONES AUXILIARES (Display & Helpers) ---
+    function buildClassicPieceElement(piece) {
+        const pieceDiv = document.createElement('div');
+        pieceDiv.className = 'piece';
+        pieceDiv.style.display = 'grid';
+        pieceDiv.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, var(--piece-cell))`;
+        pieceDiv.style.gap = 'var(--piece-gap)';
+
+        piece.shape.forEach(row => {
+            row.forEach(cell => {
+                const cellDiv = document.createElement('div');
+                cellDiv.style.width = 'var(--piece-cell)';
+                cellDiv.style.height = 'var(--piece-cell)';
+                cellDiv.style.backgroundColor = cell === 1 ? piece.color : 'transparent';
+                if (cell === 1) cellDiv.classList.add('piece-block');
+                pieceDiv.appendChild(cellDiv);
+            });
+        });
+        return pieceDiv;
+    }
+
+    async function animatePiecesCarousel(session, hand) {
+        if (session.stopped) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            await wait(160);
+            return;
+        }
+        const rect = piecesDiv.getBoundingClientRect();
+        const gap = parseFloat(getComputedStyle(piecesDiv).columnGap) || 8;
+        const slotW = (rect.width - 2 * gap) / 3;
+        const slotH = rect.height;
+        if (!(slotW > 0) || !(slotH > 0)) return;
+        const fillerCount = 9;
+        const reel = [
+            ...hand,
+            ...Array.from({length: fillerCount}, () => pieces[Math.floor(Math.random() * pieces.length)])
+        ];
+        const track = document.createElement('div');
+        track.className = 'carousel-track';
+        track.style.gap = gap + 'px';
+        for (const piece of reel) {
+            const card = buildClassicPieceElement(piece);
+            card.style.width = slotW + 'px';
+            card.style.height = slotH + 'px';
+            track.appendChild(card);
+        }
+        piecesDiv.style.height = slotH + 'px';
+        piecesDiv.classList.add('carousel-open');
+        piecesDiv.replaceChildren(track);
+        const startX = -fillerCount * (slotW + gap);
+        track.style.transform = `translate3d(${startX}px, 0, 0)`;
+        void track.offsetWidth;
+        const durationMs = 760;
+        await new Promise(resolve => {
+            let done = false;
+            const finishAnim = () => {
+                if (done) return;
+                done = true;
+                session.cancelCarousel = null;
+                clearTimeout(timer);
+                track.removeEventListener('transitionend', finishAnim);
+                resolve();
+            };
+            session.cancelCarousel = finishAnim;
+            const timer = setTimeout(finishAnim, durationMs + 90);
+            track.addEventListener('transitionend', finishAnim);
+            track.style.transition = `transform ${durationMs}ms cubic-bezier(0.16, 1, 0.3, 1)`;
+            track.style.transform = 'translate3d(0, 0, 0)';
+        });
+        displayPieces();
+        if (session.stopped) return;
+        for (const child of piecesDiv.children) child.classList.add('landed');
+        await wait(200);
+    }
+
     function displayPieces() {
+        piecesDiv.classList.remove('carousel-open');
+        piecesDiv.style.height = '';
         piecesDiv.innerHTML = '';
         currentPieces.forEach((piece, index) => {
-            const pieceDiv = document.createElement('div');
-            pieceDiv.className = 'piece';
+            const pieceDiv = buildClassicPieceElement(piece);
             pieceDiv.classList.toggle('selected', index === selectedPieceIndex);
             if (piece.played) {
                 pieceDiv.style.opacity = '0.4';
             }
             pieceDiv.style.transform = index === selectedPieceIndex ? 'scale(1.05)' : '';
-
-            pieceDiv.style.display = 'grid';
-            pieceDiv.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, var(--piece-cell))`;
-            pieceDiv.style.gap = 'var(--piece-gap)';
-
-            piece.shape.forEach(row => {
-                row.forEach(cell => {
-                    const cellDiv = document.createElement('div');
-                    cellDiv.style.width = 'var(--piece-cell)';
-                    cellDiv.style.height = 'var(--piece-cell)';
-                    cellDiv.style.backgroundColor = cell === 1 ? piece.color : 'transparent';
-                    if (cell === 1) cellDiv.classList.add('piece-block');
-                    pieceDiv.appendChild(cellDiv);
-                });
-            });
 
             // Evento CLICK en la PIEZA (Selección)
             pieceDiv.addEventListener('click', event => {
@@ -1977,7 +2133,8 @@ function iniciarClasico() {
     });
 
     // Click fuera para deseleccionar
-    document.addEventListener('click', event => {
+    const containerEl = gameBoard.closest('.container');
+    containerEl.addEventListener('click', event => {
         if (isSolving || isTransitioning) return;
         if (!event.target.closest('.piece') && !event.target.closest('.cell')) {
             selectedPieceIndex = null;
@@ -2207,16 +2364,26 @@ function probarDuelo() {
 }
 </script>
 
+<div id="app"></div>
 <script>
-const clasico = new URLSearchParams(location.search).get('modo') === 'clasico';
-const vista = document.getElementById(clasico ? 'clasico' : 'duelo');
-document.body.append(vista.content.cloneNode(true));
-if (clasico) {
-    document.title = 'Bloques · Clásico';
-    iniciarClasico();
-} else {
-    iniciarDuelo();
+function montarModo(modo) {
+    const app = document.getElementById('app');
+    const esClasico = modo === 'clasico';
+    document.body.className = '';
+    app.replaceChildren(document.getElementById(esClasico ? 'clasico' : 'duelo').content.cloneNode(true));
+    document.title = esClasico ? 'Bloques · Clásico' : 'Bloques · Duelo';
+    app.querySelectorAll('a[data-modo]').forEach(link => {
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            montarModo(link.dataset.modo);
+        });
+    });
+    if (esClasico) iniciarClasico();
+    else iniciarDuelo();
 }
+const modoInicial = new URLSearchParams(location.search).get('modo') === 'clasico' || location.hash === '#clasico'
+    ? 'clasico' : 'duelo';
+montarModo(modoInicial);
 </script>
 </body>
 </html>
