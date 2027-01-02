@@ -851,6 +851,7 @@ function iniciarClasico() {
         document.getElementById('riskConnectivity').textContent = metricFormat.format(risk.connectivity);
         document.getElementById('riskStatus').textContent = !risk.legal ? 'Sin jugadas legales' :
             !risk.safe ? 'Derrota inevitable' : 'Colocaciones con solución · ' + risk.safe + ' de ' + risk.legal;
+        return risk;
     }
 
     const metricFormat = new Intl.NumberFormat('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -1201,27 +1202,17 @@ function iniciarClasico() {
         }
     }
 
-    function checkGameOver() {
-        const availablePieces = currentPieces.filter(piece => !piece.played);
-
-        if (availablePieces.length === 0) return false;
-
-        for (const piece of availablePieces) {
-            for (let i = 0; i < boardSize; i++) {
-                for (let j = 0; j < boardSize; j++) {
-                    if (canPlacePiece(piece, i, j)) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        return true;
+    function checkGameOver(risk) {
+        // Una jugada es segura si también permite colocar todas las piezas restantes.
+        if (risk) return risk.safe === 0;
+        // ZEN difiere el cálculo del panel. Usar el mismo oráculo del reparto.
+        const pending = currentPieces.filter(piece => !piece.played);
+        return pending.length > 0 && !isPieceSetSolvable(board, pending);
     }
 
     function showGameOver() {
         isGameOver = true;
-        messageDiv.textContent = 'GAME OVER - Pulsa "Reiniciar partida"';
+        messageDiv.textContent = 'GAME OVER · No se puede completar la terna. Pulsa "Reiniciar partida".';
         messageDiv.style.color = neonColors.red;
         gameBoard.style.opacity = '0.5';
         updateActionButtons();
@@ -1299,7 +1290,6 @@ function iniciarClasico() {
                 const cleared = await checkAndClearLines();
                 if (!zen) {
                     const after = updateMetrics();
-                    updateRisk();
                     solverStatus.textContent = '';
                     applyScore(before, after, cleared);
                 }
@@ -1309,13 +1299,9 @@ function iniciarClasico() {
                 if (allPlayed) {
                     if (!zen) await wait(100);
                     generatePieces();
-                    if (checkGameOver()) {
-                        showGameOver();
-                    }
                 } else {
-                    if (checkGameOver()) {
-                        showGameOver();
-                    }
+                    const risk = zen ? null : updateRisk();
+                    if (checkGameOver(risk)) showGameOver();
                 }
             } finally {
                 setTransitioning(false);
@@ -1325,7 +1311,7 @@ function iniciarClasico() {
             messageDiv.textContent = 'No cabe ahí';
             messageDiv.style.color = neonColors.red;
             setTimeout(() => {
-                messageDiv.textContent = '';
+                if (!isGameOver) messageDiv.textContent = '';
             }, 1000);
         }
     }
@@ -1513,12 +1499,8 @@ function iniciarClasico() {
         }
 
         displayPieces();
-        if (!zen) updateRisk();
-
-        // Verificación final de muerte: Si ni siquiera las 1x1 caben, entonces sí es Game Over
-        if (checkGameOver()) {
-            showGameOver();
-        }
+        const risk = zen ? null : updateRisk();
+        if (checkGameOver(risk)) showGameOver();
     }
 
     // Inicialización
